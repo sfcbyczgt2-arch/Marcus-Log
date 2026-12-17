@@ -1,0 +1,199 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { isAllowedUser, isPasskeyAmr } from "@/lib/auth/allowlist";
+import type { Database } from "@/types/database";
+
+const PUBLIC_EXACT_PATHS = new Set([
+  "/login",
+  "/login/mfa",
+  "/auth/signout",
+  "/api/health",
+  "/manifest.webmanifest",
+  "/manifest.json",
+  "/sw.js",
+  "/favicon.ico",
+]);
+
+function isStaticOrPublicAsset(pathname: string): boolean {
+  if (
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/icons/") ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/manifest.json" ||
+    pathname === "/sw.js" ||
+    pathname === "/favicon.ico"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function redirectWithCookies(
+  target: URL,
+  sourceResponse: NextResponse
+): NextResponse {
+  const redirectResponse = NextResponse.redirect(target);
+  sourceResponse.cookies.getAll().forEach((cookie) => {
+    redirectResponse.cookies.set(cookie.name, cookie.value, cookie);
+  });
+  redirectResponse.headers.set("Cache-Control", "private, no-store");
+  return redirectResponse;
+}
+
+function jsonWithCookies(
+  body: Record<string, unknown>,
+  status: number,
+  sourceResponse: NextResponse
+): NextResponse {
+  const res = NextResponse.json(body, { status });
+  sourceResponse.cookies.getAll().forEach((cookie) => {
+    res.cookies.set(cookie.name, cookie.value, cookie);
+  });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+
+  if (isStaticOrPublicAsset(pathname)) {
+    return NextResponse.next();
+  }
+
+  let supabaseResponse = NextResponse.next({
+    request,
+  });
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  if (!supabaseUrl || !supabasePublishableKey) {
+    if (pathname === "/api/health") {
+      return NextResponse.json(
+        { status: "degraded", database: "degraded", timestamp: new Date().toISOString() },
+        { status: 503 }
+      );
+    }
+    return supabaseResponse;
+  }
+
+  const supabase = createServerClient<Database>(
+    supabaseUrl,
+    supabasePublishableKey,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
+          supabaseResponse = NextResponse.next({
+            request,
+          });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options)
+          );
+        },
+      },
+    }
+  );
+
+  // Validate & refresh JWT claims
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims;
+
+  const isApiRoute = pathname.startsWith("/api/");
+
+  // 1. Unauthenticated requests
+  if (!claims || !claims.sub) {
+    if (
+      pathname === "/login" ||
+      pathname === "/api/health" ||
+      pathname === "/auth/signout"
+    ) {
+      return supabaseResponse;
+    }
+
+    if (isApiRoute) {
+      return jsonWithCookies({ error: "Unauthorized" }, 401, supabaseResponse);
+    }
+
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    return redirectWithCookies(loginUrl, supabaseResponse);
+  }
+
+  // 2. Single-User Allowlist check
+  const email = typeof claims.email === "string" ? claims.email : null;
+  if (!isAllowedUser({ id: claims.sub, email })) {
+    await supabase.auth.signOut({ scope: "local" });
+
+    if (isApiRoute) {
+      return jsonWithCookies({ error: "Forbidden" }, 403, supabaseResponse);
+    }
+
+    if (pathname === "/login" && searchParams.get("error") === "forbidden") {
+      return supabaseResponse;
+    }
+
+    const forbiddenUrl = request.nextUrl.clone();
+    forbiddenUrl.pathname = "/login";
+    forbiddenUrl.search = "?error=forbidden";
+    return redirectWithCookies(forbiddenUrl, supabaseResponse);
+  }
+
+  // 3. Enforce AAL2 / TOTP when user signed in via password and has TOTP enrolled,
+  // while letting Passkey (WebAuthn) sessions proceed directly.
+  let needsMfa = false;
+  if (claims.aal !== "aal2" && !isPasskeyAmr(claims.amr)) {
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    needsMfa =
+      aalData?.nextLevel === "aal2" && aalData?.currentLevel !== "aal2";
+  }
+
+  if (needsMfa) {
+    if (pathname === "/login/mfa" || pathname === "/auth/signout") {
+      supabaseResponse.headers.set("Cache-Control", "private, no-store");
+      return supabaseResponse;
+    }
+
+    if (isApiRoute && pathname !== "/api/health") {
+      return jsonWithCookies(
+        { error: "MFA verification required" },
+        403,
+        supabaseResponse
+      );
+    }
+
+    if (!PUBLIC_EXACT_PATHS.has(pathname) || pathname === "/login") {
+      const mfaUrl = request.nextUrl.clone();
+      mfaUrl.pathname = "/login/mfa";
+      mfaUrl.search = "";
+      return redirectWithCookies(mfaUrl, supabaseResponse);
+    }
+  }
+
+  // 4. Already authenticated & verified users visiting /login or /login/mfa -> /heute
+  if (!needsMfa && (pathname === "/login" || pathname === "/login/mfa")) {
+    const appUrl = request.nextUrl.clone();
+    appUrl.pathname = "/heute";
+    appUrl.search = "";
+    return redirectWithCookies(appUrl, supabaseResponse);
+  }
+
+  if (pathname !== "/api/health") {
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
+  }
+
+  return supabaseResponse;
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|icons/|sw\\.js|manifest\\.webmanifest|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
+};
