@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import {
+  EXERCISE_CATALOG_SELECT,
+  USER_SETTINGS_FORM_SELECT,
+  toExerciseCatalogDto,
+  toUserSettingsFormDto,
+} from "@/lib/dto";
 import { SettingsTabs } from "@/components/einstellungen/SettingsTabs";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Einstellungen",
@@ -17,12 +25,12 @@ export default async function EinstellungenPage() {
     await Promise.all([
       supabase
         .from("user_settings")
-        .select("*")
+        .select(USER_SETTINGS_FORM_SELECT)
         .eq("user_id", user.id)
         .single(),
       supabase
         .from("exercise_catalog")
-        .select("*")
+        .select(EXERCISE_CATALOG_SELECT)
         .eq("user_id", user.id)
         .order("order_index", { ascending: true }),
       supabase
@@ -62,8 +70,8 @@ export default async function EinstellungenPage() {
       </header>
 
       <SettingsTabs
-        settings={settings}
-        exercises={exercises ?? []}
+        settings={toUserSettingsFormDto(settings)}
+        exercises={(exercises ?? []).map(toExerciseCatalogDto)}
         userEmail={user.email ?? ""}
         monthlyAiCostEur={monthlyAiCostEur}
         monthlyAiTokens={monthlyAiTokens}

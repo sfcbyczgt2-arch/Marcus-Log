@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { mapSafeSupabaseAuthError } from "@/lib/security/errors";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,14 +66,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
     try {
       const { data: pkData, error: pkErr } = await supabase.auth.passkey.list();
       if (pkErr) {
-        const code = (pkErr as { code?: string }).code ?? pkErr.message;
-        if (String(code).includes("passkey_disabled")) {
-          setPasskeyError(
-            "Passkeys sind im Supabase Dashboard unter Authentication -> Passkeys noch nicht aktiviert."
-          );
-        } else {
-          setPasskeyError(pkErr.message);
-        }
+        setPasskeyError(mapSafeSupabaseAuthError(pkErr, "passkey"));
       } else {
         setPasskeys(pkData ?? []);
         setPasskeyError(null);
@@ -107,12 +101,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
       if (pkRes.status === "fulfilled") {
         const { data: pkData, error: pkErr } = pkRes.value;
         if (pkErr) {
-          const code = (pkErr as { code?: string }).code ?? pkErr.message;
-          setPasskeyError(
-            String(code).includes("passkey_disabled")
-              ? "Passkeys sind im Supabase Dashboard unter Authentication -> Passkeys noch nicht aktiviert."
-              : pkErr.message
-          );
+          setPasskeyError(mapSafeSupabaseAuthError(pkErr, "passkey"));
         } else {
           setPasskeys(pkData ?? []);
           setPasskeyError(null);
@@ -142,14 +131,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
     try {
       const { data, error } = await supabase.auth.registerPasskey();
       if (error) {
-        const code = (error as { code?: string }).code ?? error.message;
-        if (String(code).includes("passkey_disabled")) {
-          setPasskeyError(
-            "Bitte aktiviere Passkeys zunächst im Supabase Dashboard (Authentication -> Passkeys)."
-          );
-        } else {
-          setPasskeyError(`Passkey-Registrierung fehlgeschlagen: ${error.message}`);
-        }
+        setPasskeyError(mapSafeSupabaseAuthError(error, "passkey"));
         return;
       }
       setPasskeyStatus(
@@ -157,11 +139,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
       );
       await loadSecurityFactors();
     } catch (err) {
-      setPasskeyError(
-        err instanceof Error
-          ? err.message
-          : "Passkey-Registrierung abgebrochen."
-      );
+      setPasskeyError(mapSafeSupabaseAuthError(err, "passkey"));
     } finally {
       setIsPasskeyBusy(false);
     }
@@ -177,7 +155,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
         friendlyName: editingName.trim().slice(0, 120),
       });
       if (error) {
-        setPasskeyError(error.message);
+        setPasskeyError(mapSafeSupabaseAuthError(error, "passkey"));
       } else {
         setEditingId(null);
         setEditingName("");
@@ -195,7 +173,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
     try {
       const { error } = await supabase.auth.passkey.delete({ passkeyId });
       if (error) {
-        setPasskeyError(error.message);
+        setPasskeyError(mapSafeSupabaseAuthError(error, "passkey"));
       } else {
         setPasskeyStatus("Passkey entfernt.");
         await loadSecurityFactors();
@@ -216,7 +194,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
       });
 
       if (error || !data || data.type !== "totp") {
-        setTotpError(error?.message ?? "TOTP konnte nicht gestartet werden.");
+        setTotpError(mapSafeSupabaseAuthError(error, "totp"));
         return;
       }
 
@@ -231,9 +209,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
         qrDataUrl,
       });
     } catch (err) {
-      setTotpError(
-        err instanceof Error ? err.message : "TOTP-Setup fehlgeschlagen."
-      );
+      setTotpError(mapSafeSupabaseAuthError(err, "totp"));
     } finally {
       setIsTotpBusy(false);
     }
@@ -271,7 +247,7 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
     try {
       const { error } = await supabase.auth.mfa.unenroll({ factorId });
       if (error) {
-        setTotpError(error.message);
+        setTotpError(mapSafeSupabaseAuthError(error, "totp"));
       } else {
         setTotpStatus("TOTP-Faktor entfernt.");
         await loadSecurityFactors();
@@ -547,12 +523,20 @@ export function SecurityPanel({ userEmail }: { userEmail: string }) {
                 Account wird serverseitig mit 403 Forbidden abgewiesen.
               </CardDescription>
             </div>
-            <form action="/auth/signout" method="post">
-              <Button type="submit" variant="secondary">
-                <LogOut className="h-4 w-4" />
-                Abmelden
-              </Button>
-            </form>
+            <div className="flex flex-wrap items-center gap-2">
+              <form action="/auth/signout" method="post">
+                <Button type="submit" variant="secondary">
+                  <LogOut className="h-4 w-4" />
+                  Abmelden (dieses Gerät)
+                </Button>
+              </form>
+              <form action="/auth/signout?scope=global" method="post">
+                <Button type="submit" variant="destructive">
+                  <ShieldAlert className="h-4 w-4" />
+                  Alle Sitzungen abmelden
+                </Button>
+              </form>
+            </div>
           </div>
         </CardHeader>
       </Card>

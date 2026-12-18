@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database";
+import { logServerError } from "@/lib/security/errors";
 import {
   MARCUS_EXERCISE_CATALOG_SEED,
   MARCUS_RECIPES_SEED,
@@ -32,9 +33,8 @@ export async function seedUserData(
     );
 
   if (settingsError) {
-    throw new Error(
-      `Fehler beim Seeden von user_settings: ${settingsError.message}`
-    );
+    logServerError("seed_user_settings", settingsError);
+    throw new Error("Initialisierung von user_settings fehlgeschlagen.");
   }
 
   const exerciseRows = MARCUS_EXERCISE_CATALOG_SEED.map((item) => ({
@@ -50,9 +50,8 @@ export async function seedUserData(
     });
 
   if (exerciseError) {
-    throw new Error(
-      `Fehler beim Seeden von exercise_catalog: ${exerciseError.message}`
-    );
+    logServerError("seed_exercise_catalog", exerciseError);
+    throw new Error("Initialisierung von exercise_catalog fehlgeschlagen.");
   }
 
   const recipeRows = MARCUS_RECIPES_SEED.map((recipe) => ({
@@ -69,7 +68,8 @@ export async function seedUserData(
     });
 
   if (recipeError) {
-    throw new Error(`Fehler beim Seeden von recipes: ${recipeError.message}`);
+    logServerError("seed_recipes", recipeError);
+    throw new Error("Initialisierung von recipes fehlgeschlagen.");
   }
 
   return {
@@ -94,7 +94,8 @@ export async function ensureUserSeeded(
     .maybeSingle();
 
   if (error) {
-    throw new Error(`Seed-Statusprüfung fehlgeschlagen: ${error.message}`);
+    logServerError("ensure_user_seeded", error);
+    throw new Error("Initialisierung der Nutzerdaten fehlgeschlagen.");
   }
 
   if (!existingSettings) {

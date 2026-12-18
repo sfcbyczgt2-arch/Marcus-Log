@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Activity, Bike, Scale, ShieldCheck } from "lucide-react";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import { USER_SETTINGS_TRENDS_SELECT } from "@/lib/dto";
 import { formatGermanNumber } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,6 +12,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Trends",
 };
@@ -20,7 +23,7 @@ export default async function TrendsPage() {
 
   const { data: settings } = await supabase
     .from("user_settings")
-    .select("*")
+    .select(USER_SETTINGS_TRENDS_SELECT)
     .eq("user_id", user.id)
     .maybeSingle();
 

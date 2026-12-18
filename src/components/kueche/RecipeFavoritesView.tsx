@@ -9,7 +9,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import type { Database } from "@/types/database";
+import type { RecipeFavoriteDto } from "@/lib/dto";
 import type { RecipeIngredient } from "@/lib/validation/schemas";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -21,8 +21,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-type RecipeRow = Database["public"]["Tables"]["recipes"]["Row"];
 
 type FilterKey =
   | "all"
@@ -48,7 +46,7 @@ export function RecipeFavoritesView({
   supermarketName,
   aisles,
 }: {
-  recipes: RecipeRow[];
+  recipes: RecipeFavoriteDto[];
   supermarketName: string;
   aisles: string[];
 }) {

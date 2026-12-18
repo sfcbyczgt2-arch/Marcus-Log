@@ -34,24 +34,55 @@ export function parseMasterKey(raw?: string): Buffer {
 }
 
 /**
- * Encrypts a secret string using AES-256-GCM with an optional Additional Authenticated Data (AAD) context,
- * e.g. `${userId}:${provider}` to prevent ciphertext relocation across users or providers.
+ * Builds a canonical Additional Authenticated Data (AAD) string (`user_id:table:column`)
+ * to bind AES-256-GCM ciphertexts to a specific owner, table, and column.
+ */
+export function buildAad(userId: string, table: string, column: string): string {
+  const segments = [
+    { name: "userId", value: userId },
+    { name: "table", value: table },
+    { name: "column", value: column },
+  ];
+
+  const cleaned = segments.map(({ name, value }) => {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    if (!trimmed || trimmed.includes(":")) {
+      throw new Error(
+        `Ungültiges AAD-Segment "${name}". Erwartet wird ein nicht-leerer String ohne Doppelpunkt.`
+      );
+    }
+    return trimmed;
+  });
+
+  return cleaned.join(":");
+}
+
+function assertValidAad(aad: string): void {
+  if (typeof aad !== "string" || aad.trim().length === 0) {
+    throw new Error(
+      "AAD (Additional Authenticated Data) ist für AES-256-GCM zwingend erforderlich."
+    );
+  }
+}
+
+/**
+ * Encrypts a secret string using AES-256-GCM with a mandatory Additional Authenticated Data (AAD) context,
+ * e.g. `buildAad(userId, "encrypted_integrations", "ciphertext")` to prevent ciphertext swapping.
  * Output format: `v1:<iv_b64>:<tag_b64>:<ciphertext_b64>`
  */
 export function encryptSecret(
   plaintext: string,
-  aad?: string,
+  aad: string,
   masterKeyOverride?: string
 ): string {
+  assertValidAad(aad);
   const key = parseMasterKey(masterKeyOverride);
   const iv = randomBytes(IV_LENGTH);
   const cipher = createCipheriv(ALGORITHM, key, iv, {
     authTagLength: AUTH_TAG_LENGTH,
   });
 
-  if (aad) {
-    cipher.setAAD(Buffer.from(aad, "utf8"));
-  }
+  cipher.setAAD(Buffer.from(aad, "utf8"));
 
   const encrypted = Buffer.concat([
     cipher.update(plaintext, "utf8"),
@@ -72,9 +103,10 @@ export function encryptSecret(
  */
 export function decryptSecret(
   payload: string,
-  aad?: string,
+  aad: string,
   masterKeyOverride?: string
 ): string {
+  assertValidAad(aad);
   const parts = payload.split(":");
   if (parts.length !== 4 || parts[0] !== PAYLOAD_VERSION) {
     throw new Error("Ungültiges verschlüsseltes Token-Format.");
@@ -94,10 +126,7 @@ export function decryptSecret(
     authTagLength: AUTH_TAG_LENGTH,
   });
 
-  if (aad) {
-    decipher.setAAD(Buffer.from(aad, "utf8"));
-  }
-
+  decipher.setAAD(Buffer.from(aad, "utf8"));
   decipher.setAuthTag(authTag);
 
   const decrypted = Buffer.concat([

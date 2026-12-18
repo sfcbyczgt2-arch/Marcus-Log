@@ -1,0 +1,78 @@
+name: CI & Zero-Trust Security Gate
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (Static, Types, Lint, Tests, Audit, Build)
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      NEXT_PUBLIC_APP_URL: https://marcus-log.vercel.app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Deterministic install (npm ci)
+        run: npm ci
+
+      - name: Zero-Trust static pattern gate
+        run: |
+          if grep -rnE "\.select\(\s*['\"]\*['\"]\s*\)|auth\.getSession\(|dangerouslySetInnerHTML" src/; then
+            echo "Zero-Trust static check failed: forbidden pattern detected in src/"
+            exit 1
+          fi
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Unit, RLS (PGlite) & Auth Boundary Tests
+        run: npm run test
+
+      - name: npm audit (high/critical)
+        run: npm audit --audit-level=high
+
+      - name: Next.js production build
+        run: npm run build
+
+  codeql:
+    name: CodeQL SAST (JS/TS)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"

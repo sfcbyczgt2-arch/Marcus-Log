@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { isAllowedUser, isPasskeyAmr } from "@/lib/auth/allowlist";
 import { ensureUserSeeded } from "@/lib/seed/ensure-user-seeded";
+import { recordSecurityAuditEvent } from "@/lib/security/audit-log";
 
 export class AuthError extends Error {
   readonly status: 401 | 403;
@@ -37,6 +38,13 @@ export async function requireAuthorizedUser(options?: {
   }
 
   if (!isAllowedUser({ id: user.id, email: user.email })) {
+    await recordSecurityAuditEvent({
+      supabase,
+      userId: user.id,
+      eventType: "auth_allowlist_failed",
+      severity: "warn",
+      source: "session_guard",
+    });
     redirect("/login?error=forbidden");
   }
 
@@ -77,6 +85,13 @@ export async function requireAuthorizedApiUser(): Promise<AuthorizedContext> {
   }
 
   if (!isAllowedUser({ id: user.id, email: user.email })) {
+    await recordSecurityAuditEvent({
+      supabase,
+      userId: user.id,
+      eventType: "auth_allowlist_failed",
+      severity: "warn",
+      source: "session_guard",
+    });
     throw new AuthError("Zugriff verweigert (Allowlist).", 403);
   }
 

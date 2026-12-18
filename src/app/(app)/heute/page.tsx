@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { requireAuthorizedUser } from "@/lib/auth/session";
 import {
+  DAILY_CONTEXT_HEUTE_SELECT,
+  USER_SETTINGS_HEUTE_SELECT,
+} from "@/lib/dto";
+import {
   formatBerlinDateLabel,
   formatGermanNumber,
   getBerlinDateIso,
@@ -29,6 +33,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Heute",
@@ -114,12 +120,12 @@ export default async function HeutePage() {
   const [{ data: settings }, { data: dailyContext }] = await Promise.all([
     supabase
       .from("user_settings")
-      .select("*")
+      .select(USER_SETTINGS_HEUTE_SELECT)
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase
       .from("daily_context")
-      .select("*")
+      .select(DAILY_CONTEXT_HEUTE_SELECT)
       .eq("user_id", user.id)
       .eq("date", dateIso)
       .maybeSingle(),

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import { toSafeClientError } from "@/lib/security/errors";
 import { dailyContextInputSchema, type DayMode } from "@/lib/validation/schemas";
 
 export interface UpsertDailyModeResult {
@@ -14,15 +15,20 @@ export async function upsertDailyMode(input: {
   date: string;
   day_mode: DayMode;
 }): Promise<UpsertDailyModeResult> {
+  const { supabase, user } = await requireAuthorizedUser({ skipAutoSeed: true });
+
   const parsed = dailyContextInputSchema.safeParse(input);
   if (!parsed.success) {
+    const hasUnknownKey = parsed.error.issues.some(
+      (issue) => issue.code === "unrecognized_keys"
+    );
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe.",
+      error: hasUnknownKey
+        ? "Ungültige Eingabe: Unbekannte Felder sind nicht erlaubt."
+        : parsed.error.issues[0]?.message ?? "Ungültige Eingabe.",
     };
   }
-
-  const { supabase, user } = await requireAuthorizedUser({ skipAutoSeed: true });
 
   const { error } = await supabase.from("daily_context").upsert(
     {
@@ -36,7 +42,11 @@ export async function upsertDailyMode(input: {
   if (error) {
     return {
       ok: false,
-      error: `Tagesmodus konnte nicht gespeichert werden: ${error.message}`,
+      error: toSafeClientError(
+        error,
+        "Tagesmodus konnte nicht gespeichert werden. Bitte versuche es erneut.",
+        "upsertDailyMode"
+      ),
     };
   }
 
