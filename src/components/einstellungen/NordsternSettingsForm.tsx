@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { Check, Save, ShieldAlert } from "lucide-react";
-import type { Database } from "@/types/database";
+import type { UserSettingsFormDto } from "@/lib/dto";
 import type { ThemePreference } from "@/lib/validation/schemas";
 import { updateUserSettingsAction } from "@/app/(app)/einstellungen/actions";
 import { Button } from "@/components/ui/button";
@@ -19,12 +19,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { EDEKA_MATKOVIC_AISLES } from "@/lib/seed/marcus-seed-data";
 
-type UserSettingsRow = Database["public"]["Tables"]["user_settings"]["Row"];
-
 export function NordsternSettingsForm({
   settings,
 }: {
-  settings: UserSettingsRow;
+  settings: UserSettingsFormDto;
 }) {
   const { setTheme } = useTheme();
   const [isPending, startTransition] = React.useTransition();

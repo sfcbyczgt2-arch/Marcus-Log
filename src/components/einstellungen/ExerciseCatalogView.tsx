@@ -1,4 +1,4 @@
-import type { Database } from "@/types/database";
+import type { ExerciseCatalogDto } from "@/lib/dto";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -7,8 +7,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-type ExerciseRow = Database["public"]["Tables"]["exercise_catalog"]["Row"];
 
 const CATEGORY_META: {
   key: string;
@@ -51,7 +49,7 @@ const CATEGORY_META: {
 export function ExerciseCatalogView({
   exercises,
 }: {
-  exercises: ExerciseRow[];
+  exercises: ExerciseCatalogDto[];
 }) {
   return (
     <div className="space-y-5">

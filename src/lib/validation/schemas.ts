@@ -46,11 +46,7 @@ export const googleKeepUrlSchema = z
       if (val === "") return true;
       try {
         const url = new URL(val);
-        return (
-          url.protocol === "https:" &&
-          (url.hostname === "keep.google.com" ||
-            url.hostname.endsWith(".google.com"))
-        );
+        return url.protocol === "https:" && url.hostname === "keep.google.com";
       } catch {
         return false;
       }

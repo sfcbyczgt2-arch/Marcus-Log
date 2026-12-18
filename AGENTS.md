@@ -15,3 +15,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Mandatory Zero-Trust Security Rules (`SECURITY.md`)
+
+Before planning or writing any code, migrations, Server Actions, API routes, or tests, read [`SECURITY.md`](./SECURITY.md) in full and enforce every rule:
+- **Auth First (§1):** Every Server Action (`"use server"`) and protected `/api/*` route must call `await requireAuthorizedUser()` / `await requireAuthorizedApiUser()` as its **very first line** (before input parsing), using `supabase.auth.getUser()` (never `getSession()`).
+- **DB & Service-Role Isolation (§2, §7):** RLS with explicit `WITH CHECK` is mandatory on every table and storage bucket. Never use `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY` in regular app flows (isolated Cron/Webhook background jobs only). Never run migrations or destructive SQL directly from an agent session against the production database.
+- **Crypto & DTOs (§3):** `encryptSecret` / `decryptSecret` require a non-empty `aad` (`user_id:table:column`). Never use `.select("*")` in Server Components or serialize raw DB rows into Client Components; project explicit columns into minimal DTOs.
+- **Safe Errors & Audit Log (§7):** Never return raw Postgres/Supabase `error.message` or stack traces to clients. Log the 4 security events into `public.security_audit_logs`.
+

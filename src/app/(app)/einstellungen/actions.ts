@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import { recordSecurityAuditEvent } from "@/lib/security/audit-log";
+import { toSafeClientError } from "@/lib/security/errors";
 import {
   userSettingsUpdateSchema,
   type UserSettingsUpdateInput,
@@ -15,6 +17,8 @@ export interface UpdateUserSettingsResult {
 export async function updateUserSettingsAction(
   input: UserSettingsUpdateInput
 ): Promise<UpdateUserSettingsResult> {
+  const { supabase, user } = await requireAuthorizedUser({ skipAutoSeed: true });
+
   const parsed = userSettingsUpdateSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -23,8 +27,19 @@ export async function updateUserSettingsAction(
     };
   }
 
-  const { supabase, user } = await requireAuthorizedUser({ skipAutoSeed: true });
   const data = parsed.data;
+  const nextKeepUrl =
+    data.google_keep_list_url && data.google_keep_list_url.trim() !== ""
+      ? data.google_keep_list_url.trim()
+      : null;
+
+  const { data: currentRow } = await supabase
+    .from("user_settings")
+    .select("google_keep_list_url")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const previousKeepUrl = currentRow?.google_keep_list_url ?? null;
 
   const { error } = await supabase
     .from("user_settings")
@@ -46,10 +61,7 @@ export async function updateUserSettingsAction(
       protein_target_min_g: data.protein_target_min_g,
       protein_target_max_g: data.protein_target_max_g,
       protein_floor_g: data.protein_floor_g,
-      google_keep_list_url:
-        data.google_keep_list_url && data.google_keep_list_url.trim() !== ""
-          ? data.google_keep_list_url.trim()
-          : null,
+      google_keep_list_url: nextKeepUrl,
       supermarket_name: data.supermarket_name,
       supermarket_aisle_order_json: data.supermarket_aisle_order_json,
       location_label: data.location_label,
@@ -68,8 +80,23 @@ export async function updateUserSettingsAction(
   if (error) {
     return {
       ok: false,
-      error: `Speichern fehlgeschlagen: ${error.message}`,
+      error: toSafeClientError(
+        error,
+        "Einstellungen konnten nicht gespeichert werden. Bitte versuche es erneut.",
+        "updateUserSettingsAction"
+      ),
     };
+  }
+
+  if (previousKeepUrl !== nextKeepUrl) {
+    await recordSecurityAuditEvent({
+      supabase,
+      userId: user.id,
+      eventType: "integration_or_secret_changed",
+      severity: "info",
+      source: "settings_action",
+      metadata: { field: "google_keep_list_url" },
+    });
   }
 
   revalidatePath("/einstellungen");

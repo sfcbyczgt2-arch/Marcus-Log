@@ -3,15 +3,29 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 const isHttpsApp = (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://");
 
+function getSupabaseOrigin(): string {
+  const raw = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();
+  if (raw) {
+    try {
+      return new URL(raw).origin;
+    } catch {
+      // Fallback below
+    }
+  }
+  return "https://soxmhbgjpnelwvkykrbi.supabase.co";
+}
+
+const supabaseOrigin = getSupabaseOrigin();
+
 const cspDirectives = [
   "default-src 'self'",
   isProd
     ? "script-src 'self' 'unsafe-inline'"
     : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://soxmhbgjpnelwvkykrbi.supabase.co",
+  `img-src 'self' data: blob: ${supabaseOrigin}`,
   "font-src 'self' data:",
-  "connect-src 'self' https://soxmhbgjpnelwvkykrbi.supabase.co wss://soxmhbgjpnelwvkykrbi.supabase.co",
+  `connect-src 'self' ${supabaseOrigin}`,
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

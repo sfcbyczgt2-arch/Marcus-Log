@@ -2,19 +2,16 @@
 
 import * as React from "react";
 import { Compass, Dumbbell, PlugZap, Shield } from "lucide-react";
-import type { Database } from "@/types/database";
+import type { ExerciseCatalogDto, UserSettingsFormDto } from "@/lib/dto";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NordsternSettingsForm } from "@/components/einstellungen/NordsternSettingsForm";
 import { ExerciseCatalogView } from "@/components/einstellungen/ExerciseCatalogView";
 import { SecurityPanel } from "@/components/einstellungen/SecurityPanel";
 import { IntegrationsPanel } from "@/components/einstellungen/IntegrationsPanel";
 
-type UserSettingsRow = Database["public"]["Tables"]["user_settings"]["Row"];
-type ExerciseRow = Database["public"]["Tables"]["exercise_catalog"]["Row"];
-
 interface SettingsTabsProps {
-  settings: UserSettingsRow;
-  exercises: ExerciseRow[];
+  settings: UserSettingsFormDto;
+  exercises: ExerciseCatalogDto[];
   userEmail: string;
   monthlyAiCostEur: number;
   monthlyAiTokens: number;

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, ShieldAlert, LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { mapSafeSupabaseAuthError } from "@/lib/security/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +26,7 @@ export function MfaVerifyForm() {
         await supabase.auth.mfa.listFactors();
 
       if (listErr) {
-        setErrorMsg(`MFA-Faktoren konnten nicht geladen werden: ${listErr.message}`);
+        setErrorMsg(mapSafeSupabaseAuthError(listErr, "mfa"));
         return;
       }
 
@@ -40,9 +41,7 @@ export function MfaVerifyForm() {
         await supabase.auth.mfa.challenge({ factorId: totpFactor.id });
 
       if (challengeErr || !challenge) {
-        setErrorMsg(
-          `Challenge fehlgeschlagen: ${challengeErr?.message ?? "Unbekannt"}`
-        );
+        setErrorMsg(mapSafeSupabaseAuthError(challengeErr, "mfa"));
         return;
       }
 
@@ -60,7 +59,7 @@ export function MfaVerifyForm() {
       router.replace("/heute");
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Prüfung fehlgeschlagen.");
+      setErrorMsg(mapSafeSupabaseAuthError(err, "mfa"));
     } finally {
       setIsVerifying(false);
     }

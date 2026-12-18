@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isAllowedUser, isPasskeyAmr } from "@/lib/auth/allowlist";
+import { hardenSupabaseCookieOptions } from "@/lib/supabase/cookie-options";
+import { recordSecurityAuditEvent } from "@/lib/security/audit-log";
 import type { Database } from "@/types/database";
 
 const PUBLIC_EXACT_PATHS = new Set([
@@ -28,13 +30,25 @@ function isStaticOrPublicAsset(pathname: string): boolean {
   return false;
 }
 
+function toCookieOptions(
+  cookie: ReturnType<NextResponse["cookies"]["getAll"]>[number]
+) {
+  return hardenSupabaseCookieOptions({
+    ...cookie,
+    expires:
+      typeof cookie.expires === "number"
+        ? new Date(cookie.expires)
+        : cookie.expires,
+  });
+}
+
 function redirectWithCookies(
   target: URL,
   sourceResponse: NextResponse
 ): NextResponse {
   const redirectResponse = NextResponse.redirect(target);
   sourceResponse.cookies.getAll().forEach((cookie) => {
-    redirectResponse.cookies.set(cookie.name, cookie.value, cookie);
+    redirectResponse.cookies.set(cookie.name, cookie.value, toCookieOptions(cookie));
   });
   redirectResponse.headers.set("Cache-Control", "private, no-store");
   return redirectResponse;
@@ -47,7 +61,7 @@ function jsonWithCookies(
 ): NextResponse {
   const res = NextResponse.json(body, { status });
   sourceResponse.cookies.getAll().forEach((cookie) => {
-    res.cookies.set(cookie.name, cookie.value, cookie);
+    res.cookies.set(cookie.name, cookie.value, toCookieOptions(cookie));
   });
   res.headers.set("Cache-Control", "no-store");
   return res;
@@ -93,21 +107,27 @@ export async function proxy(request: NextRequest) {
             request,
           });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(
+              name,
+              value,
+              hardenSupabaseCookieOptions(options)
+            )
           );
         },
       },
     }
   );
 
-  // Validate & refresh JWT claims
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const claims = claimsData?.claims;
+  // Cryptographically verify user & session against Supabase Auth server (SECURITY.md §1)
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
   const isApiRoute = pathname.startsWith("/api/");
 
   // 1. Unauthenticated requests
-  if (!claims || !claims.sub) {
+  if (userError || !user) {
     if (
       pathname === "/login" ||
       pathname === "/api/health" ||
@@ -127,8 +147,15 @@ export async function proxy(request: NextRequest) {
   }
 
   // 2. Single-User Allowlist check
-  const email = typeof claims.email === "string" ? claims.email : null;
-  if (!isAllowedUser({ id: claims.sub, email })) {
+  if (!isAllowedUser({ id: user.id, email: user.email })) {
+    await recordSecurityAuditEvent({
+      supabase,
+      userId: user.id,
+      eventType: "auth_allowlist_failed",
+      severity: "warn",
+      source: "proxy",
+      metadata: { path: pathname },
+    });
     await supabase.auth.signOut({ scope: "local" });
 
     if (isApiRoute) {
@@ -147,13 +174,16 @@ export async function proxy(request: NextRequest) {
 
   // 3. Enforce AAL2 / TOTP when user signed in via password and has TOTP enrolled,
   // while letting Passkey (WebAuthn) sessions proceed directly.
-  let needsMfa = false;
-  if (claims.aal !== "aal2" && !isPasskeyAmr(claims.amr)) {
-    const { data: aalData } =
-      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    needsMfa =
-      aalData?.nextLevel === "aal2" && aalData?.currentLevel !== "aal2";
-  }
+  const [{ data: claimsData }, { data: aalData }] = await Promise.all([
+    supabase.auth.getClaims(),
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+  ]);
+
+  const amr = claimsData?.claims?.amr ?? aalData?.currentAuthenticationMethods;
+  const needsMfa =
+    aalData?.nextLevel === "aal2" &&
+    aalData?.currentLevel !== "aal2" &&
+    !isPasskeyAmr(amr);
 
   if (needsMfa) {
     if (pathname === "/login/mfa" || pathname === "/auth/signout") {

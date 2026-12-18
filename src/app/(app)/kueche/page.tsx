@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import { RECIPE_FAVORITE_SELECT, toRecipeFavoriteDto } from "@/lib/dto";
 import { EDEKA_MATKOVIC_AISLES } from "@/lib/seed/marcus-seed-data";
 import { KitchenTabs } from "@/components/kueche/KitchenTabs";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Küche",
@@ -18,7 +21,7 @@ export default async function KuechePage({
   const [{ data: recipes }, { data: settings }] = await Promise.all([
     supabase
       .from("recipes")
-      .select("*")
+      .select(RECIPE_FAVORITE_SELECT)
       .eq("user_id", user.id)
       .order("is_favorite", { ascending: false })
       .order("prep_minutes", { ascending: true }),
@@ -51,7 +54,7 @@ export default async function KuechePage({
       <KitchenTabs
         key={params.tab ?? "favoriten"}
         initialTab={params.tab ?? "favoriten"}
-        recipes={recipes ?? []}
+        recipes={(recipes ?? []).map(toRecipeFavoriteDto)}
         supermarketName={
           settings?.supermarket_name ?? "Edeka Matkovic, Höfingen"
         }
