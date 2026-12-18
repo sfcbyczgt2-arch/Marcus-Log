@@ -16,11 +16,12 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Mandatory Zero-Trust Security Rules (`SECURITY.md`)
+## Mandatory Zero-Trust Security Rules (`SECURITY_GLOBAL.md` + `SECURITY.md`)
 
-Before planning or writing any code, migrations, Server Actions, API routes, or tests, read [`SECURITY.md`](./SECURITY.md) in full and enforce every rule:
-- **Auth First (§1):** Every Server Action (`"use server"`) and protected `/api/*` route must call `await requireAuthorizedUser()` / `await requireAuthorizedApiUser()` as its **very first line** (before input parsing), using `supabase.auth.getUser()` (never `getSession()`).
-- **DB & Service-Role Isolation (§2, §7):** RLS with explicit `WITH CHECK` is mandatory on every table and storage bucket. Never use `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY` in regular app flows (isolated Cron/Webhook background jobs only). Never run migrations or destructive SQL directly from an agent session against the production database.
-- **Crypto & DTOs (§3):** `encryptSecret` / `decryptSecret` require a non-empty `aad` (`user_id:table:column`). Never use `.select("*")` in Server Components or serialize raw DB rows into Client Components; project explicit columns into minimal DTOs.
-- **Safe Errors & Audit Log (§7):** Never return raw Postgres/Supabase `error.message` or stack traces to clients. Log the 4 security events into `public.security_audit_logs`.
+Before planning or writing any code, migrations, Server Actions, API routes, or tests, read **both** [`SECURITY_GLOBAL.md`](./SECURITY_GLOBAL.md) (global invariants) and [`SECURITY.md`](./SECURITY.md) (Marcus Log, Risikostufe B+) in full and enforce every rule:
+- **Threat-Modeling-Pflicht (Global §1):** Identify 2–3 concrete attack vectors before writing code at any new trust boundary (Auth, DB, external APIs, Uploads, Webhooks, AI/Agent tools).
+- **Kein stilles Abschwächen (Global §1):** Never silently weaken a security invariant when it collides with usability or framework behavior — state the conflict explicitly and ask the user for a decision.
+- **Fail-Closed & Striktes Schema-Gate (Global §1, §4):** Fail closed on missing/ambiguous auth or config; reject unknown fields (`.strict()`), enforce strict runtime types (no loose `z.coerce.number()`), length caps, and physiological bounds.
+- **App-Specific B+ Rules (`SECURITY.md` §1–§7):** Auth on line 1 (`await requireAuthorizedUser()` / `requireAuthorizedApiUser()`, `supabase.auth.getUser()`, never `getSession()`), RLS + explicit `WITH CHECK` on every table and storage bucket, Service-Role isolation (Cron/Webhook only), AES-256-GCM with mandatory non-empty `aad`, explicit RSC DTOs (zero wildcard selects), sanitized errors, append-only `public.security_audit_logs`, and strict Dev/Prod DB separation.
+- **Definition of Done (Global §7):** Automated negative tests for (1) unauthenticated access, (2) unauthorized/cross-user identity (`0` rows / `403`), and (3) invalid, manipulated, unknown-field, or oversized inputs; document residual risks and manual setup steps.
 

@@ -180,5 +180,64 @@ describe("Zero-Trust auth boundaries (proxy, API guard & Server Actions)", () =>
       expect(mockFrom).not.toHaveBeenCalledWith("user_settings");
       expect(mockFrom).toHaveBeenCalledWith("security_audit_logs");
     });
+
+    it("rejects injected unknown fields from an authorized caller without echoing keys or touching DB", async () => {
+      mockGetUser.mockResolvedValue({
+        data: {
+          user: { id: "marcus-id", email: "marcuspleissner@googlemail.com" },
+        },
+        error: null,
+      });
+      const { upsertDailyMode } = await import("@/app/(app)/heute/actions");
+      const { updateUserSettingsAction } = await import(
+        "@/app/(app)/einstellungen/actions"
+      );
+
+      const dailyRes = await upsertDailyMode({
+        date: "2026-12-18",
+        day_mode: "office",
+        user_id: "evil-override-key",
+      } as unknown as Parameters<typeof upsertDailyMode>[0]);
+
+      expect(dailyRes.ok).toBe(false);
+      expect(dailyRes.error).toBe(
+        "Ungültige Eingabe: Unbekannte Felder sind nicht erlaubt."
+      );
+      expect(dailyRes.error).not.toContain("user_id");
+      expect(mockFrom).not.toHaveBeenCalled();
+
+      const settingsRes = await updateUserSettingsAction({
+        display_name: "Marcus",
+        user_id: "evil-override-key",
+      } as unknown as Parameters<typeof updateUserSettingsAction>[0]);
+
+      expect(settingsRes.ok).toBe(false);
+      expect(settingsRes.error).toBe(
+        "Ungültige Eingabe: Unbekannte Felder sind nicht erlaubt."
+      );
+      expect(settingsRes.error).not.toContain("user_id");
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("proxy() fail-closed on missing config", () => {
+    it("returns 503 for API routes and redirects protected pages to /login?error=unavailable", async () => {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      const { proxy } = await import("@/proxy");
+
+      const apiRes = await proxy(new NextRequest("http://localhost:3000/api/anything"));
+      expect(apiRes.status).toBe(503);
+
+      const healthRes = await proxy(new NextRequest("http://localhost:3000/api/health"));
+      expect(healthRes.status).toBe(503);
+
+      const pageRes = await proxy(new NextRequest("http://localhost:3000/heute"));
+      expect(pageRes.status).toBe(307);
+      expect(pageRes.headers.get("location")).toContain("/login?error=unavailable");
+
+      const loginRes = await proxy(new NextRequest("http://localhost:3000/login"));
+      expect(loginRes.status).toBe(200);
+    });
   });
 });

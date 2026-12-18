@@ -21,9 +21,14 @@ export async function updateUserSettingsAction(
 
   const parsed = userSettingsUpdateSchema.safeParse(input);
   if (!parsed.success) {
+    const hasUnknownKey = parsed.error.issues.some(
+      (issue) => issue.code === "unrecognized_keys"
+    );
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? "Ungültige Eingaben.",
+      error: hasUnknownKey
+        ? "Ungültige Eingabe: Unbekannte Felder sind nicht erlaubt."
+        : parsed.error.issues[0]?.message ?? "Ungültige Eingaben.",
     };
   }
 

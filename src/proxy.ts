@@ -85,10 +85,26 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/api/health") {
       return NextResponse.json(
         { status: "degraded", database: "degraded", timestamp: new Date().toISOString() },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
-    return supabaseResponse;
+
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { status: "degraded", error: "Service unavailable" },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    if (pathname === "/login") {
+      supabaseResponse.headers.set("Cache-Control", "private, no-store");
+      return supabaseResponse;
+    }
+
+    const unavailableUrl = request.nextUrl.clone();
+    unavailableUrl.pathname = "/login";
+    unavailableUrl.search = "?error=unavailable";
+    return redirectWithCookies(unavailableUrl, supabaseResponse);
   }
 
   const supabase = createServerClient<Database>(

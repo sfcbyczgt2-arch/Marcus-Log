@@ -97,5 +97,71 @@ describe("Zod validation schemas", () => {
         outdoor_score_threshold: 120,
       }).success
     ).toBe(false);
+
+    // Unknown / injected fields must be rejected (.strict())
+    expect(
+      dailyContextInputSchema.safeParse({
+        date: "2026-12-18",
+        day_mode: "office",
+        user_id: "spoofed",
+      }).success
+    ).toBe(false);
+
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        user_id: "spoofed",
+        isAdmin: true,
+      }).success
+    ).toBe(false);
+
+    // Type confusion / loose coercion traps must fail
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        outdoor_score_threshold: null,
+      }).success
+    ).toBe(false);
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        location_lat: false,
+      }).success
+    ).toBe(false);
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        location_lon: "",
+      }).success
+    ).toBe(false);
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        target_weight_kg: Number.NaN,
+      }).success
+    ).toBe(false);
+
+    // Oversized payloads must fail
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        display_name: "x".repeat(61),
+      }).success
+    ).toBe(false);
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        medical_orthopedic_notes: "x".repeat(2001),
+      }).success
+    ).toBe(false);
+    expect(
+      userSettingsUpdateSchema.safeParse({
+        ...valid,
+        supermarket_aisle_order_json: Array.from(
+          { length: 13 },
+          (_, i) => `Abteilung ${i + 1}`
+        ),
+      }).success
+    ).toBe(false);
   });
 });
