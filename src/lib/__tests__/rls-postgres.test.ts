@@ -81,8 +81,9 @@ describe("PostgreSQL RLS, Storage & Append-Only Enforcement (PGlite)", () => {
 
       create role anon nologin nobypassrls;
       create role authenticated nologin nobypassrls;
+      create role service_role nologin bypassrls;
 
-      grant usage on schema public, storage, auth to anon, authenticated;
+      grant usage on schema public, storage, auth to anon, authenticated, service_role;
 
       create table auth.users (
         id uuid primary key,
@@ -404,6 +405,87 @@ describe("PostgreSQL RLS, Storage & Append-Only Enforcement (PGlite)", () => {
         `select count(*)::text as cnt from public.security_audit_logs`
       );
       expect(Number(afterInsert.rows[0]?.cnt ?? 0)).toBe(2);
+    } finally {
+      await db.exec("rollback;");
+    }
+  });
+
+  it("enforces Migration 5 event types, RPC privileges, and >= 30 day audit log retention floor", async () => {
+    // Seed an old (120d) and fresh (1d) audit row as superuser
+    await db.exec(`
+      insert into public.security_audit_logs (user_id, event_type, severity, source, created_at)
+      values
+        ('${USER_A}', 'circuit_breaker_tripped', 'critical', 'test_cb_old', now() - interval '120 days'),
+        ('${USER_A}', 'hygiene_cleanup_executed', 'info', 'test_hygiene_fresh', now() - interval '1 day');
+    `);
+
+    // 1. anon and authenticated must NOT be allowed to execute purge RPC
+    for (const [role, sub] of [
+      ["anon", ""],
+      ["authenticated", USER_A],
+      ["authenticated", USER_B],
+    ] as const) {
+      await db.exec(`begin; set local role ${role}; set local request.jwt.claim.sub = '${sub}';`);
+      try {
+        await db.exec("savepoint sp_rpc;");
+        let rpcDenied = false;
+        try {
+          await db.query("select public.purge_expired_security_audit_logs(90)");
+        } catch (err) {
+          rpcDenied = isRlsOrPrivilegeError(err);
+        }
+        await db.exec("rollback to savepoint sp_rpc; release savepoint sp_rpc;");
+        expect(rpcDenied, `${role} must not execute purge_expired_security_audit_logs`).toBe(true);
+      } finally {
+        await db.exec("rollback;");
+      }
+    }
+
+    // 2. USER_A can append circuit_breaker_tripped but still cannot UPDATE or DELETE it
+    await db.exec(`begin; set local role authenticated; set local request.jwt.claim.sub = '${USER_A}';`);
+    try {
+      await db.exec(`
+        insert into public.security_audit_logs (user_id, event_type, severity, source)
+        values ('${USER_A}', 'circuit_breaker_tripped', 'critical', 'user_append_cb');
+      `);
+      await db.exec("savepoint sp_del;");
+      let delDenied = false;
+      try {
+        await db.exec("delete from public.security_audit_logs");
+      } catch (err) {
+        delDenied = isRlsOrPrivilegeError(err);
+      }
+      await db.exec("rollback to savepoint sp_del; release savepoint sp_del;");
+      expect(delDenied).toBe(true);
+    } finally {
+      await db.exec("rollback;");
+    }
+
+    // 3. service_role cannot bypass 30-day minimum retention floor
+    await db.exec("begin; set local role service_role;");
+    try {
+      await db.exec("savepoint sp_floor;");
+      let floorRejected = false;
+      try {
+        await db.query("select public.purge_expired_security_audit_logs(10)");
+      } catch (err) {
+        floorRejected = String(err instanceof Error ? err.message : err)
+          .toLowerCase()
+          .includes("at least 30 days");
+      }
+      await db.exec("rollback to savepoint sp_floor; release savepoint sp_floor;");
+      expect(floorRejected).toBe(true);
+
+      // 90-day purge deletes only the 120d row and preserves the fresh 1d row
+      const purgeRes = await db.query<{ deleted: number }>(
+        "select public.purge_expired_security_audit_logs(90) as deleted"
+      );
+      expect(Number(purgeRes.rows[0]?.deleted ?? 0)).toBe(1);
+
+      const remaining = await db.query<{ source: string }>(
+        "select source from public.security_audit_logs where source in ('test_cb_old', 'test_hygiene_fresh')"
+      );
+      expect(remaining.rows.map((r) => r.source)).toEqual(["test_hygiene_fresh"]);
     } finally {
       await db.exec("rollback;");
     }

@@ -1,16 +1,17 @@
-# Global Zero-Trust Security Architecture & Agent Guardrails
+# Global Zero-Trust Security Architecture & Autonomous SecOps Guardrails
 
 ## 1. Grundsatz & Arbeitsweise (Outcomes over Micromanagement)
-Diese Datei definiert **verbindliche Sicherheits-Invarianten**, keine starren Bibliotheksvorgaben.
+Diese Datei definiert **verbindliche Sicherheits-Invarianten** für Entwicklung **und** laufenden Betrieb, keine starren Bibliotheksvorgaben.
 - Wähle für den aktiven Tech-Stack stets die **idiomatisch stärksten, aktuellen Standard-Mechanismen** (z. B. native Plattform-Kryptografie, etablierte Auth-/Validierungs-Frameworks, Typsystem-Garantien).
 - **Zero-Trust-Kernprinzipien:**
   1. **Verify Explicitly:** Jede schützenswerte Aktion wird unabhängig vom Netzwerkstandort oder Aufrufpfad kryptografisch authentifiziert und autorisiert.
   2. **Least Privilege:** Menschen, Dienste, Datenbankrollen, API-Tokens und KI-Agenten erhalten ausschließlich die minimal nötigen Rechte und zeitlich begrenzte Gültigkeit.
   3. **Assume Breach & Fail-Closed:** Entwirf Komponenten so, dass ein Teil-Kompromittieren isoliert bleibt. Bei unklarem Auth-, Policy- oder Validierungszustand wird der Zugriff **immer verweigert**.
+  4. **Zero-Touch Resilience:** Sicherheit im laufenden Betrieb darf **nicht** von manueller Wartung abhängen. Updates, Schwachstellen-Scans und Angriffs-Eindämmung müssen automatisiert ablaufen.
 - **Proportionalität (Kein Security Theater):** Skaliere Maßnahmen nach der realen Exponierung des Projekts:
-  - *Stufe A (Lokal / Offline-Skript):* Secret-Hygiene, sichere Dateipfade/Shell-Aufrufe, keine unvalidierten destruktiven Aktionen.
-  - *Stufe B (Vernetzte Single-User-App / Automation):* Zusätzlich starke Auth, strikte Schnittstellen-Härtung, SSRF-/Injection-Schutz, Budget-/Rate-Limits, Audit-Spur.
-  - *Stufe C (Multi-User / Exponierte API / Hochsensible Daten):* Zusätzlich harte Mandanten-/Objekt-Isolation auf Datenschicht, Defense-in-Depth-Caching-Regeln, Supply-Chain-Gates, automatisierte Negativ-Tests.
+  - *Stufe A (Lokal / Offline-Skript):* Secret-Hygiene, sichere Dateipfade/Shell-Aufrufe, keine unvalidierten destruktiven Aktionen, automatisierte Dependency-Updates.
+  - *Stufe B (Vernetzte Single-User-App / Automation):* Zusätzlich starke Auth, strikte Schnittstellen-Härtung, SSRF-/Injection-Schutz, Budget-/Rate-Limits, Audit-Spur, Auto-Patching & Circuit Breaker.
+  - *Stufe C (Multi-User / Exponierte API / Hochsensible Daten):* Zusätzlich harte Mandanten-/Objekt-Isolation auf Datenschicht, Defense-in-Depth-Caching-Regeln, Supply-Chain-Gates, kontinuierliche Runtime-Überwachung.
 - **Threat-Modeling-Pflicht:** Bevor du Code an einer neuen **Vertrauensgrenze** schreibst (Auth, Datenzugriff, externe APIs, Uploads, Webhooks, autonome Agenten-Tools), identifiziere kurz die 2–3 plausibelsten Angriffsvektoren für diesen konkreten Kontext und adressiere sie direkt im Design.
 - **Kein stilles Abschwächen:** Wenn eine Sicherheits-Invariante mit einer fachlichen Anforderung oder Usability kollidiert, entferne die Schutzmaßnahme niemals stillschweigend – benenne den Zielkonflikt explizit und hole eine Entscheidung ein.
 
@@ -27,7 +28,7 @@ Diese Datei definiert **verbindliche Sicherheits-Invarianten**, keine starren Bi
 ---
 
 ## 3. Secrets, Kryptografie & Datenschutz
-- **Zero-Secret-Leakage:** Niemals API-Keys, Tokens, Passwörter oder private Schlüssel im Quellcode, in Git-Historien, Client-Bundles, Frontend-Env-Vars, Logs, Stack-Traces oder Fehlermeldungen ablegen.
+- **Zero-Secret-Leakage:** Niemals API-Keys, Tokens, Passwörter oder private Schlüssel im Quellcode, in Git-Historien, Client-Bundles, Frontend-Env-Vars, Logs, Stack-Traces oder Fehlermeldungen ablegen. Aktiviere automatisches Secret Scanning & Push Protection im Repository.
 - **Kryptografie nur nach Stand der Technik:**
   - Keine eigenen Krypto-Verfahren. Nutze authentifizierte Verschlüsselung (AEAD wie AES-256-GCM oder ChaCha20-Poly1305) mit kryptografisch sicherem, einmaligem IV/Nonce pro Vorgang, Kontextbindung (AAD) und Key-Versionierung für spätere Rotation.
   - Passwörter ausschließlich mit speicherharten KDFs (z. B. Argon2id, scrypt); Tokens/Secrets mit CSPRNG erzeugen.
@@ -59,17 +60,27 @@ Diese Datei definiert **verbindliche Sicherheits-Invarianten**, keine starren Bi
 
 ---
 
-## 6. Fehlerbehandlung, Transparenz & Supply Chain
-- **Sanitized Errors:** Gib nach außen nur generische Fehlermeldungen ohne interne Pfade, Datenbankdetails, Stack-Traces oder Versionsnummern zurück.
-- **Gezielte Sichtbarkeit:** Protokolliere sicherheitsrelevante Ereignisse (fehlgeschlagene Auth-/Zugriffsversuche, Konfigurations-/Token-Änderungen, ungewöhnliche Last-/Kostenspitzen) strukturiert und frei von Secrets/sensiblen Nutzdaten.
-- **Supply-Chain- & CI-Hygiene:** Nutze Lockfiles, halte Abhängigkeiten minimal und aktuell, prüfe neue Pakete auf Vertrauenswürdigkeit und automatisiere statische Analyse sowie Schwachstellen-Scans (SCA/SAST) mit minimalen CI-Berechtigungen.
+## 6. Autonomer Sicherheitsbetrieb (Zero-Touch SecOps & Self-Healing)
+Sicherheit im laufenden Betrieb muss **vollautomatisch** funktionieren, auch wenn monatelang niemand aktiv am Projekt arbeitet:
+- **Automatisiertes Patching & Supply-Chain-Schutz:**
+  - Richte automatisierte Dependency-Updates (z. B. Renovate/Dependabot) für alle Pakete, Runtimes und CI-Actions ein.
+  - **Auto-Merge-Regel:** Patch-, Minor- und Security-Updates werden automatisch gemergt, sobald die vollständige CI-Pipeline (Build, Linter, SAST/SCA, Sicherheits-Negativ-Tests) grün ist.
+  - **Supply-Chain-Cooldown:** Reguläre Updates erhalten eine Wartezeit (z. B. 3 Tage gegen frische kompromittierte Releases); bestätigte Sicherheits-Fixes (CVEs) umgehen die Wartezeit und werden sofort ausgerollt.
+- **Zeitgesteuerte Continuous-Scans (auch ohne Commits):**
+  - Sicherheits-Scans (SCA/CVE-Prüfung, SAST, Secret-Scans) laufen nicht nur bei Push/PR, sondern zusätzlich **zeitgesteuert** (mind. wöchentlich), um neu bekannt gewordene Schwachstellen in bestehendem Code sofort zu erkennen.
+- **Automatische Angriffs- & Anomalie-Reaktion (Circuit Breaker):**
+  - **Auto-Containment:** Bei erkannten Angriffsmustern (z. B. Brute-Force, wiederholte ungültige Webhook-/API-Tokens, ungewöhnliche Fehlerraten) greifen automatische Schutzmaßnahmen: dynamisches Rate-Limiting, temporäre Sperrung betroffener Endpunkte/Tokens oder Wechsel in den Fail-Closed-Safe-Mode.
+  - **Kosten- & Ressourcen-Kill-Switch:** Bei Anomalien in API-/LLM-Nutzung drosselt oder pausiert das System automatisch die betroffene Funktion, bevor Budgetgrenzen überschritten werden.
+  - **Automatische Daten- & Session-Hygiene:** Zeitgesteuerte Cleanup-Jobs entfernen abgelaufene Tokens, verwaiste Roh-Uploads und rotieren/bereinigen Logs ohne manuelles Zutun.
+- **Exception-Only-Alerting:** Benachrichtige den Betreiber nur dann aktiv, wenn die Automatisierung sich **nicht selbst heilen** kann (z. B. kritisches Major-Security-Update mit Breaking Change, ausgelöster Circuit Breaker oder fehlgeschlagener Security-Test).
 
 ---
 
-## 7. Verifikation (Definition of Done)
-Sicherheit gilt erst als umgesetzt, wenn sie **negativ getestet** wurde:
-- Erstelle für jede neue Vertrauensgrenze mindestens automatisierte Negativ-Tests:
+## 7. Fehlerbehandlung, Transparenz & Verifikation (Definition of Done)
+- **Sanitized Errors:** Gib nach außen nur generische Fehlermeldungen ohne interne Pfade, Datenbankdetails, Stack-Traces oder Versionsnummern zurück.
+- **Strukturiertes Audit-Log:** Protokolliere sicherheitsrelevante Ereignisse (fehlgeschlagene Auth-/Zugriffsversuche, Konfigurations-/Token-Änderungen, ausgelöste Circuit Breaker, Kostenspitzen) frei von Secrets/sensiblen Nutzdaten.
+- **Negativ-Test-Pflicht:** Sicherheit gilt erst als umgesetzt, wenn sie automatisiert **negativ getestet** wurde:
   1. Unauthentifizierter Zugriff → abgewiesen.
   2. Authentifizierter Zugriff ohne Berechtigung / fremde Identität → abgewiesen (0 Daten).
   3. Ungültiger, manipulierter oder übergroßer Input → sauber abgefangen.
-- Dokumentiere verbleibende Restrisiken oder notwendige manuelle Schritte (z. B. Secret-Rotation, Plattform-Konfiguration) explizit im Abschlussbericht.
+  4. Ausgelöster Circuit Breaker / Anomalie-Szenario → sicherer Fail-Closed-Zustand.

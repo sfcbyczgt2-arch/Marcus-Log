@@ -923,7 +923,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      purge_expired_security_audit_logs: {
+        Args: { p_retention_days?: number }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
