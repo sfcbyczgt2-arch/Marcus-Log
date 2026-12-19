@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --surface-muted: #efece4;
+  --border: #e6e2d8;
+  --text-primary: #1c1c1e;
+  --text-secondary: #6b6862;
+
+  --accent-endurance: #2563eb;
+  --accent-strength: #d97706;
+  --accent-health: #2e8b57;
+  --accent-caution: #ca8a04;
+  --accent-veto: #dc2626;
+}
+
+.dark {
+  --bg: #111214;
+  --surface: #1b1c20;
+  --surface-muted: #23252a;
+  --border: #2c2e34;
+  --text-primary: #f0efea;
+  --text-secondary: #98968e;
+
+  --accent-endurance: #60a5fa;
+  --accent-strength: #f59e0b;
+  --accent-health: #4ade80;
+  --accent-caution: #facc15;
+  --accent-veto: #f87171;
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-foreground: var(--text-primary);
+  --color-muted-foreground: var(--text-secondary);
+
+  --color-endurance: var(--accent-endurance);
+  --color-strength: var(--accent-strength);
+  --color-health: var(--accent-health);
+  --color-caution: var(--accent-caution);
+  --color-veto: var(--accent-veto);
+
+  --font-sans: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    background-color: var(--bg);
+    color: var(--text-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1c1c1e !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
