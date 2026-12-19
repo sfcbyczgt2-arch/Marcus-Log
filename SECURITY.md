@@ -51,7 +51,7 @@
 - **Datei-Uploads (Papier-OCR & Kantinen-PDF):**
   - Serverseitige **Magic-Bytes-Prüfung** (JPEG/PNG/PDF), Max. 5 MB (Fotos) / 10 MB (PDFs).
   - Auslieferung nur über kurzlebige **Signed URLs (max. 60 Sek.)** mit `Content-Disposition: attachment`.
-  - **Datenminimierung:** Roh-Fotos/PDFs nach bestätigtem Import sofort löschen (+ 24h-Fallback-Cleanup).
+  - **Datenminimierung:** Roh-Fotos/PDFs nach bestätigtem Import sofort löschen.
 - **PWA / Service Worker:** Niemals authentifizierte API-Antworten, Supabase-Daten oder Gesundheitswerte im Browser-Cache (`CacheStorage`/`IndexedDB`) speichern. Nur statische Public-Assets cachen.
 
 ---
@@ -60,11 +60,28 @@
 - **Prompt-Injection-Isolation:** System-Prompts (Coach-Personas) strikt von externen Daten (OCR-Text, PDF-Text, Aktivitätsnotizen) per Delimiter trennen.
 - **Kein direkter DB-Write:** Jede Gemini-Antwort zwingend gegen ein striktes Zod-Schema validieren; OCR-/PDF-Extraktionen erfordern zusätzlich manuelle Freigabe in der Prüfmaske.
 - **XSS-Schutz:** KI-generiertes Markdown niemals über `dangerouslySetInnerHTML` rendern.
-- **Budget-Schutz:** Rate Limiting + harte Max-Token-Limits pro Request (Einhaltung 5-€-Monatsbudget).
 
 ---
 
-## 7. Fehlerbehandlung, Audit-Log & Verifikation
+## 7. Autonomer Sicherheitsbetrieb (Zero-Touch SecOps)
+Marcus Log muss sich im Dauerbetrieb selbst aktuell halten, Schwachstellen erkennen und Angriffe eigenständig eindämmen:
+- **Vollautomatisches Patching (Renovate + CI-Gate):**
+  - Renovate Bot aktualisiert npm-Pakete, Next.js und GitHub Actions automatisch.
+  - **Auto-Merge:** `patch`-, `minor`- und Security-Updates werden automatisch gemergt und über Vercel produktiv deployed, sobald Branch Protection + CI grün sind (TypeScript, Lint, `npm audit --audit-level=high`, CodeQL, RLS-/Auth-Negativ-Tests).
+  - **Supply-Chain-Schutz:** 3 Tage `minimumReleaseAge` für reguläre Updates; sofortiger Rollout ohne Wartezeit bei bestätigten Sicherheits-CVEs.
+- **Zeitgesteuerte Sicherheits-Audits (auch ohne Commits):**
+  - Wöchentlicher Scheduled GitHub Action Workflow prüft `npm audit`, CodeQL sowie einen automatisierten **Live-Security-Smoke-Test** gegen die Produktions-URL (prüft Security Headers und verifiziert, dass geschützte `/api/*`-Routen ohne Auth weiterhin `401/403` liefern).
+  - GitHub Secret Scanning + Push Protection sind dauerhaft aktiv.
+- **Automatische Angriffs-Reaktion (Circuit Breaker):**
+  - **Webhook- & Auth-Auto-Lockout:** Überschreitet ein Endpunkt (z. B. Apple-Health-Webhook oder Cron-Route) den Schwellenwert fehlgeschlagener Auth-Versuche (z. B. >10 in 1 Stunde), sperrt der Circuit Breaker den betroffenen Endpunkt automatisch (Status `429/503`), loggt das Ereignis in `security_audit_logs` und sendet eine sofortige Warnung.
+  - **KI-Budget-Circuit-Breaker:** Harte tägliche/monatliche Token-Limits im Code + 5-€-Google-Cloud-Budget-Cap. Bei Überschreitung pausieren KI-Routen automatisch (`503 Service Paused`), während der Rest der App uneingeschränkt weiterläuft.
+- **Selbstreinigende Daten-Hygiene (Cron):**
+  - Täglicher Vercel-Cron entfernt automatisch verwaiste Roh-Uploads im Storage Bucket (>24 Stunden alt) und bereinigt alte Audit-Log-Einträge nach Aufbewahrungsfrist.
+- **Exception-Only-Alerting:** Aktive Benachrichtigung nur bei: (1) ausgelöstem Circuit Breaker, (2) fehlgeschlagenem wöchentlichem Security-Scan / Live-Smoke-Test, (3) kritischem Major-Security-Update, das nicht automatisch gemergt werden konnte.
+
+---
+
+## 8. Fehlerbehandlung, Audit-Log & Verifikation
 - **Sanitized Errors:** Keine rohen Postgres-, Supabase- oder Stack-Trace-Fehler an den Client.
-- **Audit-Log (`security_audit_logs`):** Append-only-Tabelle mit RLS für: (1) fehlgeschlagene Logins/Allowlist-Verstöße, (2) abgelehnte Cron-/Webhook-Anfragen, (3) Änderungen an Integrationen/Tokens, (4) ungewöhnliche Gemini-Token-Spitzen.
-- **Dev/Prod-Trennung & CI-Gate:** Agenten migrieren niemals direkt auf Produktivdaten. In CI ausschließlich `npm ci`; Branch Protection + Renovate Auto-Merge nur bei grüner CI (TypeScript, Linter, `npm audit`, CodeQL, automatisierte RLS-/Auth-Negativ-Tests auf allen 16 Tabellen + Storage).
+- **Audit-Log (`security_audit_logs`):** Append-only-Tabelle mit RLS für: (1) fehlgeschlagene Logins/Allowlist-Verstöße, (2) abgelehnte Cron-/Webhook-Anfragen, (3) Änderungen an Integrationen/Tokens, (4) ausgelöste Circuit Breaker & Gemini-Token-Spitzen.
+- **Dev/Prod-Trennung & Pflicht-Tests:** Agenten migrieren niemals direkt auf Produktivdaten. In CI ausschließlich `npm ci`. Automatisierte Negativ-Tests belegen für alle 16 Tabellen, den Storage-Bucket, Server Actions, API-Routen und Circuit Breaker das strikte Fail-Closed-Verhalten.

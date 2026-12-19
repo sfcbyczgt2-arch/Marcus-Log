@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "security:smoke": "node scripts/live-security-smoke-test.mjs",
     "db:seed": "tsx scripts/seed.ts"
   },
   "dependencies": {

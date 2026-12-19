@@ -30,6 +30,10 @@ function isStaticOrPublicAsset(pathname: string): boolean {
   return false;
 }
 
+function isMachineAuthApiRoute(pathname: string): boolean {
+  return pathname.startsWith("/api/cron/") || pathname.startsWith("/api/webhooks/");
+}
+
 function toCookieOptions(
   cookie: ReturnType<NextResponse["cookies"]["getAll"]>[number]
 ) {
@@ -72,6 +76,13 @@ export async function proxy(request: NextRequest) {
 
   if (isStaticOrPublicAsset(pathname)) {
     return NextResponse.next();
+  }
+
+  // Machine-authenticated routes enforce timing-safe bearer auth + circuit breaker on line 1
+  if (isMachineAuthApiRoute(pathname)) {
+    const res = NextResponse.next({ request });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 
   let supabaseResponse = NextResponse.next({
