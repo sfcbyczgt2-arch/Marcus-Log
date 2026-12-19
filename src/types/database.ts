@@ -595,6 +595,37 @@ export type Database = {
         }
         Relationships: []
       }
+      security_audit_logs: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: string
+          metadata_json: NonNullable<Json>
+          severity: string
+          source: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_type: string
+          id?: string
+          metadata_json?: NonNullable<Json>
+          severity?: string
+          source: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          metadata_json?: NonNullable<Json>
+          severity?: string
+          source?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       shopping_lists: {
         Row: {
           created_at: string
@@ -892,7 +923,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      purge_expired_security_audit_logs: {
+        Args: { p_retention_days?: number }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

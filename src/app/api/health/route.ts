@@ -1,14 +1,15 @@
-import { NextResponse } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
+import { NextResponse, type NextRequest } from "next/server";
+import { buildStrictCorsHeaders } from "@/lib/security/cors";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const secretKey =
-    process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers: Record<string, string> = {
+    "Cache-Control": "no-store",
+    ...buildStrictCorsHeaders(request.headers.get("origin")),
+  };
 
   if (!supabaseUrl || !publishableKey) {
     return NextResponse.json(
@@ -19,7 +20,7 @@ export async function GET() {
       },
       {
         status: 503,
-        headers: { "Cache-Control": "no-store" },
+        headers,
       }
     );
   }
@@ -27,22 +28,12 @@ export async function GET() {
   let databaseReachable = false;
 
   try {
-    if (secretKey) {
-      const admin = createSupabaseClient<Database>(supabaseUrl, secretKey, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      });
-      const { error } = await admin
-        .from("user_settings")
-        .select("user_id", { head: true, count: "exact" });
-      databaseReachable = !error;
-    } else {
-      const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
-        headers: { apikey: publishableKey },
-        cache: "no-store",
-        signal: AbortSignal.timeout(4000),
-      });
-      databaseReachable = res.ok;
-    }
+    const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
+      headers: { apikey: publishableKey },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    databaseReachable = res.ok;
   } catch {
     databaseReachable = false;
   }
@@ -55,7 +46,7 @@ export async function GET() {
     },
     {
       status: databaseReachable ? 200 : 503,
-      headers: { "Cache-Control": "no-store" },
+      headers,
     }
   );
 }

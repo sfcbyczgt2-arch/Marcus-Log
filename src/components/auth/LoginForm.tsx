@@ -11,30 +11,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { mapSafeSupabaseAuthError } from "@/lib/security/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-function mapAuthError(codeOrMsg: string): string {
-  const lower = codeOrMsg.toLowerCase();
-  if (lower.includes("passkey_disabled")) {
-    return "Passkey-Anmeldung ist in diesem Supabase-Projekt noch nicht aktiviert. Nutze bitte vorübergehend den E-Mail-/Passwort-Login oder aktiviere Passkeys im Supabase Dashboard.";
-  }
-  if (lower.includes("webauthn_credential_not_found")) {
-    return "Für dieses Gerät ist noch kein Passkey registriert. Melde dich einmalig über den E-Mail-Fallback an und hinterlege deinen Passkey in den Einstellungen.";
-  }
-  if (
-    lower.includes("ceremony_aborted") ||
-    lower.includes("notallowederror") ||
-    lower.includes("abort")
-  ) {
-    return "Die Passkey-Abfrage wurde abgebrochen. Du kannst es erneut versuchen oder den TOTP-Fallback nutzen.";
-  }
-  if (lower.includes("invalid login credentials")) {
-    return "E-Mail-Adresse oder Passwort stimmt nicht.";
-  }
-  return `Anmeldung fehlgeschlagen: ${codeOrMsg}`;
-}
 
 export function LoginForm({
   initialError,
@@ -123,9 +103,7 @@ export function LoginForm({
     try {
       const { data, error } = await supabase.auth.signInWithPasskey();
       if (error) {
-        setErrorMessage(
-          mapAuthError((error as { code?: string }).code ?? error.message)
-        );
+        setErrorMessage(mapSafeSupabaseAuthError(error, "passkey"));
         return;
       }
 
@@ -134,9 +112,7 @@ export function LoginForm({
         router.refresh();
       }
     } catch (err) {
-      setErrorMessage(
-        mapAuthError(err instanceof Error ? err.message : "Unbekannter Fehler")
-      );
+      setErrorMessage(mapSafeSupabaseAuthError(err, "passkey"));
     } finally {
       setIsPasskeyLoading(false);
     }
@@ -154,9 +130,7 @@ export function LoginForm({
       });
 
       if (error || !data.session) {
-        setErrorMessage(
-          mapAuthError(error?.message ?? "Anmeldung nicht möglich.")
-        );
+        setErrorMessage(mapSafeSupabaseAuthError(error, "login"));
         return;
       }
 
@@ -175,9 +149,7 @@ export function LoginForm({
       router.replace("/heute");
       router.refresh();
     } catch (err) {
-      setErrorMessage(
-        mapAuthError(err instanceof Error ? err.message : "Unbekannter Fehler")
-      );
+      setErrorMessage(mapSafeSupabaseAuthError(err, "login"));
     } finally {
       setIsPasswordLoading(false);
     }

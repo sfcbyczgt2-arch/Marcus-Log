@@ -1,0 +1,73 @@
+# Marcus Log — Überarbeiteter Projektpfad (Zero-Trust & Zero-Touch SecOps)
+
+Verbindliche Grundlage dieses Plans sind:
+- [`SPEC.md`](./SPEC.md) (fachliche & technische Spezifikation)
+- [`SECURITY_GLOBAL.md`](./SECURITY_GLOBAL.md) (`Global Zero-Trust Security Architecture & Autonomous SecOps Guardrails`)
+- [`SECURITY.md`](./SECURITY.md) (`Security & Zero-Trust Rules – Marcus Log`, **Risikostufe B+**)
+
+Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Definition of Done (Global §7 / Marcus Log §8)**:
+1. Unauthentifizierter Zugriff → abgewiesen (`401` / Redirect auf `/login`)
+2. Authentifizierter Zugriff ohne Berechtigung / fremde Identität → abgewiesen (`403` / `0` Zeilen)
+3. Ungültiger, manipulierter, unbekannter (`unrecognized_keys`) oder übergroßer Input → sauber abgefangen
+4. Ausgelöster Circuit Breaker / Anomalie-Szenario → sicherer Fail-Closed-Zustand (`503`)
+
+---
+
+## Abgeschlossene Meilensteine
+
+### Meilenstein 1 — Fundament, 16 Tabellen + RLS, Seed-Daten & Multi-Device UI-Shell *(PR #1)*
+- Next.js 16 + Tailwind v4 + shadcn/ui + PWA-Manifest & statischer Service Worker (ohne API-/Daten-Cache)
+- 16 Tabellen mit RLS + `WITH CHECK`, private Storage-Buckets, Seed-Daten (Nordstern, Übungskatalog, 8 Rezepte)
+- Passkey-/TOTP-Login + Single-User-Allowlist + Security Headers
+
+### Meilenstein 1.5 — Zero-Trust Hardening, Audit-Log, DTOs & CI/RLS-Gate *(PR #2)*
+- `SECURITY_GLOBAL.md` + `SECURITY.md` verankert, Migration 4 (`security_audit_logs` + 5 MB / 10 MB Bucket-Limits)
+- Pflicht-AAD (`buildAad`), Error-Sanitizer, Rate-Limiter, `timingSafeEqual`, Same-Origin-CORS
+- Fail-Closed-Proxy (`getUser()`), globaler Logout (`scope=global`), `.strict()`-Zod-Schemas (`z.number().finite()`), `poweredByHeader: false`
+- Explizite RSC-DTOs (`0` Wildcard-Selects), `force-dynamic` auf allen 6 geschützten Routen
+- `.github/workflows/ci.yml` (`npm ci`, Static-Gate, TypeScript, ESLint, Vitest, `npm audit`, Build, CodeQL) + PGlite-RLS-Tests
+
+### Meilenstein 1.6 — Autonomer Sicherheitsbetrieb (Zero-Touch SecOps & Circuit Breaker) *(PR #3)*
+- **SQL-Migration 5:** `20261219000005_autonomous_secops.sql` (`circuit_breaker_tripped` & `hygiene_cleanup_executed` Event-Typen + `purge_expired_security_audit_logs` mit hartem `>= 30 Tage`-Floor, nur für `service_role`)
+- **Two-Tier Circuit Breaker (`src/lib/security/circuit-breaker.ts`):**
+  - Webhook-/Cron-Auth-Auto-Lockout (`> 10` Fehlversuche in `1 Std.` → `503`, Audit-Log & Exception-Only-Alert)
+  - KI-Budget-Circuit-Breaker (`4,50 €/5,00 €` Cap, `150.000` Tages-Tokens, `1.500.000` Monats-Tokens → `503 Service Paused`, Rest-App läuft weiter)
+- **Exception-Only Alerting (`src/lib/security/alerting.ts`):** Deduplizierte kritische Alerts (1h-Cooldown) + SSRF-geprüfter optionaler Webhook
+- **Selbstreinigender Hygiene-Cron (`GET /api/cron/security-hygiene` + `vercel.json`):** `verifyCronRequest` (`timingSafeEqual` + Circuit Breaker), löscht verwaiste Roh-Uploads `> 24 Std.` und bereinigt alte Audit-Logs (`>= 30 Tage`)
+- **Renovate Auto-Patching (`renovate.json`):** 3 Tage `minimumReleaseAge` für reguläre Updates, sofortiger Rollout für CVEs, Auto-Merge nur bei grüner CI
+- **Wöchentliches Security-Audit & Live-Smoke-Test (`.github/workflows/security-audit.yml` + `scripts/live-security-smoke-test.mjs`):** `npm audit`, CodeQL, Live-Header-/Auth-Smoke-Test & Exception-Only GitHub Issue Alerting
+- **4-stufige Negativ-Tests** für Migration 5, Circuit Breaker, Cron-Hygiene & Smoke-Verifier
+
+---
+
+## Kommende Meilensteine (angepasster Projektpfad)
+
+### Meilenstein 2 — Datenbrücken, Maschinen-Identitäten & Outdoor-Engine (`Heute` & `Plan`)
+- **Fachlicher Scope:** Open-Meteo + TomTom Scoring-Engine (Leonberg), Read-Only-Kalender (Google OAuth + ICS, nur Free/Busy), Intervals.icu-Sync, Apple-Health-/Withings-Webhook, Vercel-Cron, Tab `Heute` + 7-Tage-Rennrad-Radar in `Plan`.
+- **Vorab-Threat-Model:** (1) SSRF über iCloud-ICS-/Google-URLs & Redirect-Chains, (2) Replay/Brute-Force/Flooding gegen Cron & Webhook, (3) Token-Exfiltration bei OAuth/Intervals.icu.
+- **M1.6-Integration:**
+  - Alle neuen Cron-Routen nutzen **`verifyCronRequest()`** (M1.6).
+  - Der Insert-Only Apple-Health-Webhook nutzt SHA-256-Token-Vergleich + **`checkEndpointCircuitBreaker()` / `recordEndpointAuthFailure()`** (`> 10` Fehlversuche/1h → `503` Auto-Lockout + Alert), max. `4 KB` Body, `.strict()` Zod-Schema (physiologische Grenzen) & `Rate Limit 10/Std.`.
+- **4-stufige Negativ-Test-DoD:** Unauth/falscher Secret (`401`), fremde/SSRF-URL (`169.254.169.254`, HTTP-Redirect → blockiert), `> 4 KB`/Unknown-Key/unphysiologische Werte (`400/413`), ausgelöster Webhook-Circuit-Breaker (`503` trotz gültigem Token).
+
+### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen)
+- **Fachlicher Scope:** Wochen-Ernährungsplan, Kantinen-Berater (PDF/Foto/Text → KI-Makros), Ad-hoc-Rezeptgenerator (inkl. Kühlschrank-Foto), Favoriten-Bibliothek & Edeka-Matkovic-Einkaufsliste inkl. `keep.google.com`-Transfer.
+- **Vorab-Threat-Model:** (1) Prompt-Injection über Kantinen-PDF/Foto-Text, (2) getarnte/übergroße Uploads & XSS über Auslieferung, (3) Gemini-Kosten-Exhaustion (`> 5 €`/Monat).
+- **M1.6-Integration:**
+  - Zentrales **Gemini Security Gateway** prüft vor jedem API-Call **`checkAiBudgetCircuitBreaker()`** (`503 Service Paused`, während Küche/Favoriten/Journal normal weiterlaufen!).
+  - Roh-Fotos/PDFs (Magic-Bytes-Prüfung, ≤ 5 MB / ≤ 10 MB, Signed URLs ≤ 60 Sek. `attachment`) werden nach bestätigtem Import **sofort gelöscht**; abgebrochene Uploads räumt automatisch der tägliche **M1.6-Hygiene-Cron** (`> 24 Std.`) ab.
+- **4-stufige Negativ-Test-DoD:** Unauth/USER_B (`401/403`), gefälschte Magic Bytes & Übergröße (abgelehnt), manipulierte KI-Antwort mit Unknown-Key/Injection (verworfen), ausgelöster AI-Budget-Circuit-Breaker (`503 Service Paused`).
+
+### Meilenstein 4 — 3er-Beratergremium, Papier-OCR & 1-Seiten-DIN-A4-PDF (`Review & Coach`)
+- **Fachlicher Scope:** 1-Seiten-DIN-A4-PDF exakt nach `SPEC.md` §5.6 (inkl. QR-Code), Foto-Upload + Vision-OCR + Side-by-Side-Prüfansicht, 3er-Gremium (Lauren, Pogačar, Dr. Weigl inkl. Veto) & Nachfrage-Chat.
+- **Vorab-Threat-Model:** (1) Manipulierter QR-Code / fremde `plan_id` (IDOR), (2) Prompt-Injection über Handschrift-OCR, (3) XSS / `javascript:`-Links im Coach-Output.
+- **M1.6-Integration:**
+  - Coach- & OCR-Calls laufen ausschließlich über das Gemini Security Gateway inkl. **`checkAiBudgetCircuitBreaker()`**.
+  - Scan-Fotos werden nach bestätigtem Import sofort gelöscht; Verwaiste fängt der tägliche **M1.6-Hygiene-Cron** (`> 24 Std.`) auf.
+- **4-stufige Negativ-Test-DoD:** Fremde `plan_id`/Unauth (`403/401`/`0` Zeilen), manipulierter QR-JSON/OCR-Output (abgelehnt), `javascript:`-URLs / `<script>` im Coach-Output (neutralisiert), AI-Budget-Circuit-Breaker (`503 Service Paused`).
+
+### Meilenstein 5 — Nordstern-Trends, Produktions-Abnahme & Runbook
+- **Fachlicher Scope:** Tab `Trends` (gleitende Apple-Health-Charts) & Journal-Archiv, finale End-to-End Smoke-Tests (Desktop & Mobile), `SETUP.md` (inkl. Key-Rotation-Runbook, Webhook-Rotation, Backup/Restore-Test & `PRODUCTION_URL`-Anbindung für den wöchentlichen Live-Smoke-Test).
+- **Vorab-Threat-Model:** (1) RLS-Bypass über Postgres-Views/RPCs, (2) Drift zwischen Dev/Prod-Env-Vars & Security-Einstellungen, (3) fehlerhafte Dependency-Upgrades.
+- **M1.6-Integration:** Validierung der aktiven **Renovate Auto-Merge-** & **wöchentlichen Live-Smoke-Test-**Workflows gegen die reale Vercel-Produktions-URL sowie GitHub Branch Protection.
+- **4-stufige Negativ-Test-DoD:** E2E Smoke-Tests (Desktop & Mobile), RLS-Prüfung aller Views (`WITH (security_invoker = true)`) & RPCs, Live-Smoke-Test gegen Prod (`PRODUCTION_URL`) grün.

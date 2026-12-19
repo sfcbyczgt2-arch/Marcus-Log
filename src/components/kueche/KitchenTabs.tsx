@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { BookHeart, CalendarRange, ChefHat, Utensils } from "lucide-react";
-import type { Database } from "@/types/database";
+import type { RecipeFavoriteDto } from "@/lib/dto";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Card,
@@ -14,11 +14,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { RecipeFavoritesView } from "@/components/kueche/RecipeFavoritesView";
 
-type RecipeRow = Database["public"]["Tables"]["recipes"]["Row"];
-
 interface KitchenTabsProps {
   initialTab: string;
-  recipes: RecipeRow[];
+  recipes: RecipeFavoriteDto[];
   supermarketName: string;
   aisles: string[];
 }
