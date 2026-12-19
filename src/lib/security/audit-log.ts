@@ -8,6 +8,8 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "machine_auth_rejected",
   "integration_or_secret_changed",
   "ai_usage_spike",
+  "circuit_breaker_tripped",
+  "hygiene_cleanup_executed",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];

@@ -93,19 +93,27 @@ export function IntegrationsPanel({
 
       <Card className="md:col-span-2">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Cpu className="h-4 w-4 text-strength" />
               KI-Budget-Schutz (Gemini 2.5 Pro &amp; Flash)
             </CardTitle>
-            <Badge variant="health" className="tabular-nums">
-              {formatGermanNumber(monthlyAiCostEur, 2)} € / 5,00 €
-            </Badge>
+            {monthlyAiCostEur >= 4.5 || monthlyAiTokens >= 1_500_000 ? (
+              <Badge variant="caution" className="tabular-nums">
+                Pausiert (Circuit Breaker)
+              </Badge>
+            ) : (
+              <Badge variant="health" className="tabular-nums">
+                {formatGermanNumber(monthlyAiCostEur, 2)} € / 5,00 €
+              </Badge>
+            )}
           </div>
           <CardDescription className="tabular-nums">
             Aktueller Monatsverbrauch aus `ai_usage_logs`:{" "}
-            {monthlyAiTokens.toLocaleString("de-DE")} Tokens · Warnung bei 4,00 €,
-            Hard-Limit bei 5,00 €/Monat.
+            {monthlyAiTokens.toLocaleString("de-DE")} Tokens · Auto-Pause
+            Circuit Breaker bei 4,50 € / 5,00 € Monats-Cap (150k Tages- / 1,5M
+            Monats-Tokens). Restliche Journal-Funktionen laufen bei Pause
+            uneingeschränkt weiter.
           </CardDescription>
         </CardHeader>
         <CardContent>
