@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bike, CalendarDays, Printer } from "lucide-react";
+import { CalendarDays, CheckCircle2, Printer } from "lucide-react";
 import { requireAuthorizedUser } from "@/lib/auth/session";
-import { formatGermanNumber, getIsoWeekNumber } from "@/lib/utils";
+import { PLANNED_SESSION_HEUTE_SELECT } from "@/lib/dto";
+import { getOutdoorRadarForUser } from "@/lib/outdoor/service";
+import { getBerlinDateIso, getIsoWeekNumber } from "@/lib/utils";
+import { BikeRadarCard } from "@/components/plan/BikeRadarCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,15 +83,55 @@ const STANDARD_WEEK = [
 
 export default async function PlanPage() {
   const { supabase, user } = await requireAuthorizedUser();
-  const { week, weekId } = getIsoWeekNumber(new Date());
+  const now = new Date();
+  const { week, weekId } = getIsoWeekNumber(now);
+  const todayIso = getBerlinDateIso(now);
+  const sevenDaysLaterIso = getBerlinDateIso(
+    new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+  );
 
-  const { data: settings } = await supabase
-    .from("user_settings")
-    .select(
-      "location_label, location_lat, location_lon, min_ride_hours, outdoor_score_threshold"
-    )
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const [{ data: settings }, { data: plannedSessions }] = await Promise.all([
+    supabase
+      .from("user_settings")
+      .select(
+        "location_label, location_lat, location_lon, min_ride_hours, outdoor_score_threshold, sleep_guard_start, sleep_guard_end"
+      )
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("planned_sessions")
+      .select(PLANNED_SESSION_HEUTE_SELECT)
+      .eq("user_id", user.id)
+      .gte("date", todayIso)
+      .lte("date", sevenDaysLaterIso),
+  ]);
+
+  const radar = await getOutdoorRadarForUser({
+    supabase,
+    userId: user.id,
+    lat: settings?.location_lat ?? 48.798,
+    lon: settings?.location_lon ?? 9.013,
+    minRideHours: settings?.min_ride_hours ?? 2,
+    outdoorScoreThreshold: settings?.outdoor_score_threshold ?? 70,
+    sleepGuardStart: settings?.sleep_guard_start ?? "20:00",
+    sleepGuardEnd: settings?.sleep_guard_end ?? "06:30",
+    now,
+  });
+
+  const plannedByDate = new Map<
+    string,
+    { completed: boolean; unitLabel: string }
+  >();
+  const plannedByDayLabel = new Map<string, boolean>();
+  for (const s of plannedSessions ?? []) {
+    plannedByDate.set(s.date, {
+      completed: s.completed,
+      unitLabel: s.unit_label,
+    });
+    if (s.completed) {
+      plannedByDayLabel.set(s.day_label, true);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -104,7 +147,11 @@ export default async function PlanPage() {
           </h1>
         </div>
 
-        <Button variant="secondary" disabled title="PDF-Export folgt in Meilenstein 4">
+        <Button
+          variant="secondary"
+          disabled
+          title="PDF-Export folgt in Meilenstein 4"
+        >
           <Printer className="h-4 w-4" />
           Wochenplan drucken (DIN A4 · M4)
         </Button>
@@ -121,84 +168,61 @@ export default async function PlanPage() {
           </div>
 
           <div className="space-y-2.5">
-            {STANDARD_WEEK.map((day) => (
-              <Card key={day.day} className="overflow-hidden">
-                <CardContent className="p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-muted font-mono text-xs font-semibold">
-                        {day.day}
-                      </span>
-                      <div>
-                        <div className="text-sm font-semibold">{day.title}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {day.details}
+            {STANDARD_WEEK.map((day) => {
+              const isCompleted = plannedByDayLabel.get(day.day) ?? false;
+              return (
+                <Card key={day.day} className="overflow-hidden">
+                  <CardContent className="p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-muted font-mono text-xs font-semibold">
+                          {day.day}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2 text-sm font-semibold">
+                            <span>{day.title}</span>
+                            {isCompleted && (
+                              <CheckCircle2 className="h-4 w-4 text-health" />
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {day.details}
+                          </div>
                         </div>
                       </div>
+                      <Badge variant={day.accent} className="tabular-nums">
+                        {day.duration}
+                      </Badge>
                     </div>
-                    <Badge variant={day.accent} className="tabular-nums">
-                      {day.duration}
-                    </Badge>
-                  </div>
-                  <div className="mt-3 border-t border-border/60 pt-2.5">
-                    <Link
-                      href="/kueche"
-                      className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {day.nutrition}
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    <div className="mt-3 border-t border-border/60 pt-2.5">
+                      <Link
+                        href="/kueche"
+                        className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {day.nutrition}
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </section>
 
-        {/* Right: 7-Day Bike Radar */}
+        {/* Right: Live 7-Day Bike Radar */}
         <aside className="space-y-4 xl:col-span-5">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <Bike className="h-4 w-4 text-endurance" />
-                  7-Tage-Rennrad-Radar
-                </CardTitle>
-                <Badge variant="endurance">Meilenstein 2</Badge>
-              </div>
-              <CardDescription className="tabular-nums">
-                Standort: {settings?.location_label ?? "Leonberg, Deutschland"} (
-                {formatGermanNumber(settings?.location_lat ?? 48.798, 3)},{" "}
-                {formatGermanNumber(settings?.location_lon ?? 9.013, 3)})
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-muted-foreground leading-relaxed">
-              <div className="rounded-xl border border-border bg-background/70 p-3.5 space-y-1.5 tabular-nums">
-                <div className="flex justify-between">
-                  <span>Outdoor-Schwelle</span>
-                  <strong className="text-foreground">
-                    ≥ {settings?.outdoor_score_threshold ?? 70} / 100
-                  </strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Mindest-Zeitfenster</span>
-                  <strong className="text-foreground">
-                    ≥ {formatGermanNumber(settings?.min_ride_hours ?? 2, 1)} Std.
-                  </strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Gewichtung</span>
-                  <strong className="text-foreground">
-                    Licht 30 · Regen 35 · Wind 20 · Temp 10 · Verkehr 5
-                  </strong>
-                </div>
-              </div>
-              <p>
-                In Meilenstein 2 verschneidet die Engine Open-Meteo (7 Tage),
-                TomTom Traffic Flow und deine freien Google/iCloud-Kalenderslots
-                für automatische Outdoor-/Tacx-Empfehlungen.
-              </p>
-            </CardContent>
-          </Card>
+          <BikeRadarCard
+            locationLabel={settings?.location_label ?? "Leonberg, Deutschland"}
+            locationLat={settings?.location_lat ?? 48.798}
+            locationLon={settings?.location_lon ?? 9.013}
+            outdoorScoreThreshold={settings?.outdoor_score_threshold ?? 70}
+            minRideHours={settings?.min_ride_hours ?? 2}
+            days={radar.days}
+            weatherStatus={radar.weatherStatus}
+            trafficStatus={radar.trafficStatus}
+            calendarStatus={radar.calendarStatus}
+            plannedByDate={plannedByDate}
+          />
 
           <Card>
             <CardHeader>

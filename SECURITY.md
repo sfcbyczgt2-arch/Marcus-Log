@@ -46,7 +46,7 @@
 ---
 
 ## 5. Netzwerk, SSRF, Datei-Uploads & PWA-Sicherheit
-- **SSRF-Schutz:** Nutzerkonfigurierte externe URLs (iCloud-ICS-Feed, Google-Notizen) vor jedem serverseitigen `fetch()` gegen HTTPS- und Domain-Allowlist prüfen; private IP-Ranges, `localhost` und offene Redirects (`redirect: 'error'`) blockieren.
+- **SSRF-Schutz & DNS-Pinning:** Nutzerkonfigurierte externe URLs (iCloud-/Google-/Outlook-ICS-Feeds, Google-Notizen) dürfen **niemals** als unveränderter String an `fetch()` übergeben werden. Verbindlich gelten: (1) kanonische Host-Allowlist-Map (keine breiten Wildcards wie `*.googleusercontent.com`), (2) strikte Provider-Pfadpräfix- und Segment-Validierung (kein `..`, keine Query-/Fragment-Manipulation), (3) **DNS-Pinning** via `node:https` mit eigenem `lookup`-Callback auf die vorab validierte öffentliche IP inkl. TLS-SNI (eliminiert TOCTOU/DNS-Rebinding), sowie (4) harte Ablehnung von HTTP-Redirects, Timeout und Streaming-Größenlimit.
 - **Headers & CORS:** `Content-Security-Policy` (ohne `unsafe-eval`), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. CORS strikt auf die Produktions-Domain.
 - **Datei-Uploads (Papier-OCR & Kantinen-PDF):**
   - Serverseitige **Magic-Bytes-Prüfung** (JPEG/PNG/PDF), Max. 5 MB (Fotos) / 10 MB (PDFs).
@@ -85,3 +85,4 @@ Marcus Log muss sich im Dauerbetrieb selbst aktuell halten, Schwachstellen erken
 - **Sanitized Errors:** Keine rohen Postgres-, Supabase- oder Stack-Trace-Fehler an den Client.
 - **Audit-Log (`security_audit_logs`):** Append-only-Tabelle mit RLS für: (1) fehlgeschlagene Logins/Allowlist-Verstöße, (2) abgelehnte Cron-/Webhook-Anfragen, (3) Änderungen an Integrationen/Tokens, (4) ausgelöste Circuit Breaker & Gemini-Token-Spitzen.
 - **Dev/Prod-Trennung & Pflicht-Tests:** Agenten migrieren niemals direkt auf Produktivdaten. In CI ausschließlich `npm ci`. Automatisierte Negativ-Tests belegen für alle 16 Tabellen, den Storage-Bucket, Server Actions, API-Routen und Circuit Breaker das strikte Fail-Closed-Verhalten.
+- **Verbindliches PR- & CodeQL-Abnahme-Gate:** Kein PR gilt als fertig oder mergebar, solange nicht **alle** GitHub-Checks — explizit inklusive des asynchronen GitHub-Advanced-Security-Checks **`CodeQL` (`0 Alerts`)** zusätzlich zum Upload-Job `CodeQL SAST (JS/TS)` — vollständig abgewartet und grün (`pass`) verifiziert wurden.
