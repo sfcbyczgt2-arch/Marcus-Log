@@ -40,15 +40,17 @@ Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Defin
 
 ---
 
-## Kommende Meilensteine (angepasster Projektpfad)
+### Meilenstein 2 — Datenbrücken, Maschinen-Identitäten & Outdoor-Engine (`Heute` & `Plan`) *(PR #4)*
+- **SSRF-Schutz & Read-Only-Kalender (`src/lib/security/ssrf.ts`, `src/lib/calendar/ics-parser.ts`, `src/lib/calendar/free-busy.ts`):** HTTPS-/Allowlist-Check, IPv4/IPv6/DNS-Rebinding-Schutz (`redirect: "error"`, 1 MB Limit), striktes Free/Busy-Parsing (keine Termintitel/Teilnehmer), Google Calendar OAuth PKCE S256
+- **Outdoor-Engine (`src/lib/outdoor/scoring.ts`, `src/lib/outdoor/service.ts`):** Exakte SPEC §3.3 Formel (Licht-KO, Regen, Wind, Temp, Traffic), Open-Meteo (15-Min.-Cache), TomTom-Traffic-Fallback, 20:00-Uhr-Schlafschutz
+- **Intervals.icu-Sync & Cron (`src/lib/integrations/intervals-icu.ts`, `GET /api/cron/daily-sync` + `vercel.json`):** `verifyCronRequest()`, Workouts (inkl. Warm-up-Watt Min 1–10 `< 95 W`), Wellness-Sync ohne Überschreiben der Withings-Körperwerte
+- **Insert-Only Apple-Health-Webhook (`POST /api/webhooks/apple-health`):** SHA-256-Hash-Token (`timingSafeEqual`), Circuit Breaker (`503` Auto-Lockout), max. `4 KB` (`413`), `.strict()` Zod-Schema (`400`), Rate Limit `10/Std.` (`429`), rein `INSERT` (`201`/`409`)
+- **UI & Alltag (`Einstellungen`, `Heute`, `Plan`):** Interaktives `IntegrationsPanel` + GPS-Standort-Button, adaptiver `Heute`-Modus (Morning/Afternoon/Evening), Team-Funk-Synthese (gecached), 10s-Quick-Log, 1-Klick-Mahlzeiten-Presets, Live-7-Tage-Rennrad-Radar
+- **4-stufige Negativ-Tests** für SSRF/ICS, Outdoor-Scoring, Apple-Health-Webhook (`401`/`400`/`413`/`409`/`503`) & Intervals/Heute-Grenzen
 
-### Meilenstein 2 — Datenbrücken, Maschinen-Identitäten & Outdoor-Engine (`Heute` & `Plan`)
-- **Fachlicher Scope:** Open-Meteo + TomTom Scoring-Engine (Leonberg), Read-Only-Kalender (Google OAuth + ICS, nur Free/Busy), Intervals.icu-Sync, Apple-Health-/Withings-Webhook, Vercel-Cron, Tab `Heute` + 7-Tage-Rennrad-Radar in `Plan`.
-- **Vorab-Threat-Model:** (1) SSRF über iCloud-ICS-/Google-URLs & Redirect-Chains, (2) Replay/Brute-Force/Flooding gegen Cron & Webhook, (3) Token-Exfiltration bei OAuth/Intervals.icu.
-- **M1.6-Integration:**
-  - Alle neuen Cron-Routen nutzen **`verifyCronRequest()`** (M1.6).
-  - Der Insert-Only Apple-Health-Webhook nutzt SHA-256-Token-Vergleich + **`checkEndpointCircuitBreaker()` / `recordEndpointAuthFailure()`** (`> 10` Fehlversuche/1h → `503` Auto-Lockout + Alert), max. `4 KB` Body, `.strict()` Zod-Schema (physiologische Grenzen) & `Rate Limit 10/Std.`.
-- **4-stufige Negativ-Test-DoD:** Unauth/falscher Secret (`401`), fremde/SSRF-URL (`169.254.169.254`, HTTP-Redirect → blockiert), `> 4 KB`/Unknown-Key/unphysiologische Werte (`400/413`), ausgelöster Webhook-Circuit-Breaker (`503` trotz gültigem Token).
+---
+
+## Kommende Meilensteine (angepasster Projektpfad)
 
 ### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen)
 - **Fachlicher Scope:** Wochen-Ernährungsplan, Kantinen-Berater (PDF/Foto/Text → KI-Makros), Ad-hoc-Rezeptgenerator (inkl. Kühlschrank-Foto), Favoriten-Bibliothek & Edeka-Matkovic-Einkaufsliste inkl. `keep.google.com`-Transfer.

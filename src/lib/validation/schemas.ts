@@ -124,3 +124,87 @@ export const healthResponseSchema = z
     timestamp: z.string(),
   })
   .strict();
+
+export const appleHealthWebhookSchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Datum muss YYYY-MM-DD sein")
+      .optional(),
+    weight_kg: z.number().finite().min(40).max(160).optional(),
+    body_fat_pct: z.number().finite().min(3).max(55).optional(),
+    muscle_mass_kg: z.number().finite().min(25).max(110).optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.weight_kg !== undefined ||
+      data.body_fat_pct !== undefined ||
+      data.muscle_mass_kg !== undefined,
+    { message: "Mindestens ein Körperwert ist erforderlich." }
+  );
+
+export type AppleHealthWebhookInput = z.infer<typeof appleHealthWebhookSchema>;
+
+export const intervalsIcuConnectSchema = z
+  .object({
+    athlete_id: z
+      .string()
+      .trim()
+      .regex(/^i?\d{1,12}$/, "Ungültige Intervals.icu Athlete-ID (z. B. i12345)."),
+    api_key: z.string().trim().min(8, "API-Key ist zu kurz.").max(200),
+  })
+  .strict();
+
+export const icloudIcsConnectSchema = z
+  .object({
+    feed_url: z.string().trim().min(10).max(1000),
+  })
+  .strict();
+
+export const integrationProviderSchema = z.enum([
+  "intervals_icu",
+  "google_calendar",
+  "icloud_ics",
+  "apple_health_webhook",
+]);
+
+export const disconnectIntegrationSchema = z
+  .object({
+    provider: integrationProviderSchema,
+  })
+  .strict();
+
+export const quickLogInputSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Datum muss YYYY-MM-DD sein"),
+    rpe: z.number().finite().int().min(1).max(10),
+    notes: z.string().trim().max(500).optional(),
+    compliance_kcal: z.boolean(),
+    compliance_protein: z.boolean(),
+    compliance_no_leftovers: z.boolean(),
+    completed: z.boolean(),
+  })
+  .strict();
+
+export type QuickLogInput = z.infer<typeof quickLogInputSchema>;
+
+export const quickMealPresetKeySchema = z.enum([
+  "skyr_bowl",
+  "metabolismus_ruehrei",
+  "isoclear_whey",
+]);
+export type QuickMealPresetKey = z.infer<typeof quickMealPresetKeySchema>;
+
+export const quickMealPresetInputSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Datum muss YYYY-MM-DD sein"),
+    preset: quickMealPresetKeySchema,
+  })
+  .strict();
+
+export const removeMealLogInputSchema = z
+  .object({
+    id: z.string().uuid("Ungültige Mahlzeit-ID."),
+  })
+  .strict();

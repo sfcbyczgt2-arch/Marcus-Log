@@ -3,6 +3,8 @@ import type { Database, Json } from "@/types/database";
 type UserSettingsRow = Database["public"]["Tables"]["user_settings"]["Row"];
 type ExerciseCatalogRow = Database["public"]["Tables"]["exercise_catalog"]["Row"];
 type RecipeRow = Database["public"]["Tables"]["recipes"]["Row"];
+type EncryptedIntegrationRow =
+  Database["public"]["Tables"]["encrypted_integrations"]["Row"];
 
 /**
  * Explicit column projections for Supabase queries (Zero-Trust §3).
@@ -12,9 +14,10 @@ export const USER_SETTINGS_FORM_SELECT =
   "display_name, timezone, target_weight_kg, min_ffm_kg, target_kfa_pct, current_ftp_w, target_ftp_w, kcal_rest_min, kcal_rest_max, kcal_strict_floor, kcal_strength_min, kcal_strength_max, kcal_bike_min, kcal_bike_max, protein_target_min_g, protein_target_max_g, protein_floor_g, google_keep_list_url, supermarket_name, supermarket_aisle_order_json, location_label, location_lat, location_lon, min_ride_hours, outdoor_score_threshold, sleep_guard_start, sleep_guard_end, medical_orthopedic_notes, equipment_notes, theme_preference" as const;
 
 export const USER_SETTINGS_HEUTE_SELECT =
-  "display_name, default_weekday_modes_json, baseline_weight_kg, target_weight_kg, baseline_ffm_kg, min_ffm_kg, baseline_kfa_pct, target_kfa_pct, current_ftp_w, target_ftp_w, kcal_rest_min, kcal_rest_max, kcal_strict_floor, kcal_strength_min, kcal_strength_max, kcal_bike_min, kcal_bike_max, protein_target_min_g, protein_target_max_g, sleep_guard_start, location_label, outdoor_score_threshold, min_ride_hours" as const;
+  "display_name, default_weekday_modes_json, baseline_weight_kg, target_weight_kg, baseline_ffm_kg, min_ffm_kg, baseline_kfa_pct, target_kfa_pct, current_ftp_w, target_ftp_w, kcal_rest_min, kcal_rest_max, kcal_strict_floor, kcal_strength_min, kcal_strength_max, kcal_bike_min, kcal_bike_max, protein_target_min_g, protein_target_max_g, sleep_guard_start, sleep_guard_end, location_label, location_lat, location_lon, outdoor_score_threshold, min_ride_hours" as const;
 
-export const DAILY_CONTEXT_HEUTE_SELECT = "day_mode, stoic_mantra" as const;
+export const DAILY_CONTEXT_HEUTE_SELECT =
+  "day_mode, stoic_mantra, cached_team_funk_json" as const;
 
 export const USER_SETTINGS_TRENDS_SELECT =
   "baseline_weight_kg, target_weight_kg, weight_corridor_min_kg, weight_corridor_max_kg, baseline_ffm_kg, min_ffm_kg, baseline_kfa_pct, target_kfa_pct, current_ftp_w, target_ftp_w, long_term_ftp_min_w, long_term_ftp_max_w" as const;
@@ -24,6 +27,21 @@ export const EXERCISE_CATALOG_SELECT =
 
 export const RECIPE_FAVORITE_SELECT =
   "id, title, cuisine, prep_minutes, servings_base, uses_thermomix, family_friendly, low_carb, is_favorite, est_kcal, est_protein_g, est_carbs_g, est_fat_g, ingredients_json, steps_md, family_portion_tip" as const;
+
+export const ENCRYPTED_INTEGRATIONS_STATUS_SELECT =
+  "provider, status, last_synced_at, error_summary" as const;
+
+export const DAILY_METRICS_HEUTE_SELECT =
+  "date, weight_kg, body_fat_pct, muscle_mass_kg, resting_hr, hrv, sleep_hours, sleep_quality" as const;
+
+export const SYNCED_WORKOUT_HEUTE_SELECT =
+  "id, sport_type, started_at, duration_sec, distance_m, avg_hr, max_hr, avg_watts, normalized_power, tss, warmup_10m_avg_watts, calories" as const;
+
+export const MEAL_LOG_HEUTE_SELECT =
+  "id, date, slot, source, title, est_kcal, est_protein_g" as const;
+
+export const PLANNED_SESSION_HEUTE_SELECT =
+  "id, date, day_label, modality, unit_label, details_compact, completed, rpe, notes, compliance_kcal, compliance_protein, compliance_no_leftovers, linked_workout_id" as const;
 
 export interface UserSettingsFormDto {
   display_name: string;
@@ -166,3 +184,22 @@ export function toRecipeFavoriteDto(
     family_portion_tip: row.family_portion_tip,
   };
 }
+
+export interface IntegrationStatusDto {
+  provider: string;
+  status: string;
+  last_synced_at: string | null;
+  error_summary: string | null;
+}
+
+export function toIntegrationStatusDto(
+  row: Pick<EncryptedIntegrationRow, keyof IntegrationStatusDto>
+): IntegrationStatusDto {
+  return {
+    provider: row.provider,
+    status: row.status,
+    last_synced_at: row.last_synced_at,
+    error_summary: row.error_summary,
+  };
+}
+

@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import { Compass, Dumbbell, PlugZap, Shield } from "lucide-react";
-import type { ExerciseCatalogDto, UserSettingsFormDto } from "@/lib/dto";
+import type {
+  ExerciseCatalogDto,
+  IntegrationStatusDto,
+  UserSettingsFormDto,
+} from "@/lib/dto";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NordsternSettingsForm } from "@/components/einstellungen/NordsternSettingsForm";
 import { ExerciseCatalogView } from "@/components/einstellungen/ExerciseCatalogView";
@@ -15,6 +19,12 @@ interface SettingsTabsProps {
   userEmail: string;
   monthlyAiCostEur: number;
   monthlyAiTokens: number;
+  integrations: IntegrationStatusDto[];
+  googleOauthConfigured: boolean;
+  appBaseUrl: string;
+  defaultTab?: "nordstern" | "uebungen" | "sicherheit" | "integrationen";
+  calConnected?: boolean;
+  calError?: string | null;
 }
 
 export function SettingsTabs({
@@ -23,9 +33,15 @@ export function SettingsTabs({
   userEmail,
   monthlyAiCostEur,
   monthlyAiTokens,
+  integrations,
+  googleOauthConfigured,
+  appBaseUrl,
+  defaultTab = "nordstern",
+  calConnected,
+  calError,
 }: SettingsTabsProps) {
   return (
-    <Tabs defaultValue="nordstern">
+    <Tabs defaultValue={defaultTab}>
       <TabsList className="w-full sm:w-auto">
         <TabsTrigger value="nordstern">
           <Compass className="h-3.5 w-3.5" />
@@ -62,6 +78,11 @@ export function SettingsTabs({
           googleKeepUrl={settings.google_keep_list_url}
           monthlyAiCostEur={monthlyAiCostEur}
           monthlyAiTokens={monthlyAiTokens}
+          integrations={integrations}
+          googleOauthConfigured={googleOauthConfigured}
+          appBaseUrl={appBaseUrl}
+          calConnected={calConnected}
+          calError={calError}
         />
       </TabsContent>
     </Tabs>

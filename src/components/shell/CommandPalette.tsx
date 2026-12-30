@@ -140,7 +140,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               </Command.Item>
               <Command.Item
                 value="Quick-Log öffnen RPE Training heute"
-                onSelect={() => navigateTo("/heute")}
+                onSelect={() => navigateTo("/heute#quick-log")}
                 className="mt-1 flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-foreground aria-selected:bg-surface-muted"
               >
                 <CheckSquare className="h-4 w-4 text-strength" />

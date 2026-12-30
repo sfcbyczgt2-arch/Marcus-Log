@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { Check, Save, ShieldAlert } from "lucide-react";
+import { Check, LocateFixed, Save, ShieldAlert } from "lucide-react";
 import type { UserSettingsFormDto } from "@/lib/dto";
 import type { ThemePreference } from "@/lib/validation/schemas";
 import { updateUserSettingsAction } from "@/app/(app)/einstellungen/actions";
@@ -119,6 +119,38 @@ export function NordsternSettingsForm({
   const [themePref, setThemePref] = React.useState<ThemePreference>(
     (settings.theme_preference as ThemePreference) || "system"
   );
+  const [isLocating, setIsLocating] = React.useState(false);
+
+  function handleUseGpsLocation() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setFeedback({
+        type: "error",
+        text: "Standortermittlung wird von diesem Browser nicht unterstützt.",
+      });
+      return;
+    }
+    setIsLocating(true);
+    setFeedback(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocationLat(position.coords.latitude.toFixed(3));
+        setLocationLon(position.coords.longitude.toFixed(3));
+        setIsLocating(false);
+        setFeedback({
+          type: "success",
+          text: "GPS-Koordinaten übernommen. Bitte noch speichern.",
+        });
+      },
+      () => {
+        setIsLocating(false);
+        setFeedback({
+          type: "error",
+          text: "GPS-Standort konnte nicht abgerufen werden (Berechtigung prüfen).",
+        });
+      },
+      { enableHighAccuracy: false, timeout: 10000 }
+    );
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -325,6 +357,18 @@ export function NordsternSettingsForm({
                 onChange={(e) => setLocationLon(e.target.value)}
                 required
               />
+            </div>
+            <div className="sm:col-span-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleUseGpsLocation}
+                disabled={isLocating}
+              >
+                <LocateFixed className="h-3.5 w-3.5" />
+                {isLocating ? "Ermittelt …" : "GPS-Standort übernehmen"}
+              </Button>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="min_ride_hours">Min. Zeitfenster (Std.)</Label>

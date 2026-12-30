@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { requireAuthorizedUser } from "@/lib/auth/session";
 import {
+  ENCRYPTED_INTEGRATIONS_STATUS_SELECT,
   EXERCISE_CATALOG_SELECT,
   USER_SETTINGS_FORM_SELECT,
   toExerciseCatalogDto,
+  toIntegrationStatusDto,
   toUserSettingsFormDto,
 } from "@/lib/dto";
 import { SettingsTabs } from "@/components/einstellungen/SettingsTabs";
@@ -14,31 +16,57 @@ export const metadata: Metadata = {
   title: "Einstellungen",
 };
 
-export default async function EinstellungenPage() {
+type SettingsSearchParams = Promise<{
+  tab?: string;
+  cal_connected?: string;
+  cal_error?: string;
+}>;
+
+const VALID_TABS = new Set([
+  "nordstern",
+  "uebungen",
+  "sicherheit",
+  "integrationen",
+]);
+
+export default async function EinstellungenPage({
+  searchParams,
+}: {
+  searchParams: SettingsSearchParams;
+}) {
   const { supabase, user } = await requireAuthorizedUser();
+  const params = await searchParams;
 
   const monthStart = new Date();
   monthStart.setUTCDate(1);
   monthStart.setUTCHours(0, 0, 0, 0);
 
-  const [{ data: settings }, { data: exercises }, { data: aiLogs }] =
-    await Promise.all([
-      supabase
-        .from("user_settings")
-        .select(USER_SETTINGS_FORM_SELECT)
-        .eq("user_id", user.id)
-        .single(),
-      supabase
-        .from("exercise_catalog")
-        .select(EXERCISE_CATALOG_SELECT)
-        .eq("user_id", user.id)
-        .order("order_index", { ascending: true }),
-      supabase
-        .from("ai_usage_logs")
-        .select("prompt_tokens, output_tokens, estimated_cost_eur")
-        .eq("user_id", user.id)
-        .gte("created_at", monthStart.toISOString()),
-    ]);
+  const [
+    { data: settings },
+    { data: exercises },
+    { data: aiLogs },
+    { data: integrations },
+  ] = await Promise.all([
+    supabase
+      .from("user_settings")
+      .select(USER_SETTINGS_FORM_SELECT)
+      .eq("user_id", user.id)
+      .single(),
+    supabase
+      .from("exercise_catalog")
+      .select(EXERCISE_CATALOG_SELECT)
+      .eq("user_id", user.id)
+      .order("order_index", { ascending: true }),
+    supabase
+      .from("ai_usage_logs")
+      .select("prompt_tokens, output_tokens, estimated_cost_eur")
+      .eq("user_id", user.id)
+      .gte("created_at", monthStart.toISOString()),
+    supabase
+      .from("encrypted_integrations")
+      .select(ENCRYPTED_INTEGRATIONS_STATUS_SELECT)
+      .eq("user_id", user.id),
+  ]);
 
   const monthlyAiCostEur = (aiLogs ?? []).reduce(
     (sum, log) => sum + Number(log.estimated_cost_eur ?? 0),
@@ -53,6 +81,24 @@ export default async function EinstellungenPage() {
   if (!settings) {
     throw new Error("user_settings konnte nicht geladen werden.");
   }
+
+  const googleOauthConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+  );
+  const appBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    (process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "https://marcus-log.vercel.app");
+
+  const defaultTab =
+    params.tab && VALID_TABS.has(params.tab)
+      ? (params.tab as
+          | "nordstern"
+          | "uebungen"
+          | "sicherheit"
+          | "integrationen")
+      : "nordstern";
 
   return (
     <div className="space-y-6">
@@ -75,6 +121,12 @@ export default async function EinstellungenPage() {
         userEmail={user.email ?? ""}
         monthlyAiCostEur={monthlyAiCostEur}
         monthlyAiTokens={monthlyAiTokens}
+        integrations={(integrations ?? []).map(toIntegrationStatusDto)}
+        googleOauthConfigured={googleOauthConfigured}
+        appBaseUrl={appBaseUrl}
+        defaultTab={defaultTab}
+        calConnected={params.cal_connected === "1"}
+        calError={params.cal_error ? "error" : null}
       />
     </div>
   );
