@@ -36,6 +36,14 @@ jobs:
             echo "Zero-Trust static check failed: forbidden pattern detected in src/"
             exit 1
           fi
+          if grep -rnE "\bfetch\(" src/lib/security/ssrf.ts; then
+            echo "Zero-Trust static check failed: ssrf.ts must use DNS-pinned node:https instead of raw fetch()"
+            exit 1
+          fi
+          if grep -rnE "googleusercontent\.com" src/ --exclude-dir="__tests__"; then
+            echo "Zero-Trust static check failed: overly broad googleusercontent.com wildcard is forbidden"
+            exit 1
+          fi
 
       - name: TypeScript typecheck
         run: npm run typecheck

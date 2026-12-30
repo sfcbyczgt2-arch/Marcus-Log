@@ -182,20 +182,24 @@ export async function saveIcloudIcsAction(input: {
     return { ok: false, error: formatZodError(parsed.error.issues) };
   }
 
-  let validatedUrl: URL;
+  let canonicalFeedUrl: string;
   try {
     const normalized = normalizeCalendarFeedUrl(parsed.data.feed_url);
-    validatedUrl = validateExternalHttpsUrl(normalized, ALLOWED_ICS_DOMAINS);
+    const validatedTarget = validateExternalHttpsUrl(
+      normalized,
+      ALLOWED_ICS_DOMAINS
+    );
+    canonicalFeedUrl = validatedTarget.canonicalUrl;
   } catch {
     return {
       ok: false,
       error:
-        "Nur freigegebene HTTPS-/webcal-Kalender-URLs (z. B. iCloud oder Google Calendar) sind erlaubt.",
+        "Nur freigegebene HTTPS-/webcal-Kalender-URLs (iCloud, Google Calendar oder Outlook) sind erlaubt.",
     };
   }
 
   try {
-    const body = await safeFetchText(validatedUrl.toString(), {
+    const body = await safeFetchText(canonicalFeedUrl, {
       allowedDomains: ALLOWED_ICS_DOMAINS,
       timeoutMs: 8000,
       maxBytes: 1024 * 1024,
@@ -218,7 +222,7 @@ export async function saveIcloudIcsAction(input: {
   try {
     const payload: IcloudIcsSecretPayload = {
       provider: "icloud_ics",
-      feedUrl: validatedUrl.toString(),
+      feedUrl: canonicalFeedUrl,
     };
     const encrypted = encryptSecret(
       JSON.stringify(payload),

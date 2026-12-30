@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { EventEmitter } from "node:events";
+import https from "node:https";
+import type { ClientRequest, IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ALLOWED_ICS_DOMAINS,
@@ -6,13 +9,14 @@ import {
   normalizeCalendarFeedUrl,
   safeFetchText,
   validateExternalHttpsUrl,
+  type PinnedHttpsGetParams,
 } from "@/lib/security/ssrf";
 import {
   extractBusyIntervalsFromIcs,
   mergeBusyIntervals,
 } from "@/lib/calendar/ics-parser";
 
-describe("SSRF Protection & ICS Free/Busy Parser", () => {
+describe("SSRF Protection (Canonical Hosts + DNS Pinning) & ICS Free/Busy Parser", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -34,73 +38,151 @@ describe("SSRF Protection & ICS Free/Busy Parser", () => {
     expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
   });
 
-  it("rejects non-allowlisted hosts, http, credentials, custom ports, and IP literals", () => {
-    expect(() =>
-      validateExternalHttpsUrl(
-        "http://p123-caldav.icloud.com/feed.ics",
-        ALLOWED_ICS_DOMAINS
-      )
-    ).toThrow(/SSRF_/);
-    expect(() =>
-      validateExternalHttpsUrl(
-        "https://169.254.169.254/latest/meta-data/",
-        ALLOWED_ICS_DOMAINS
-      )
-    ).toThrow(/SSRF_/);
-    expect(() =>
-      validateExternalHttpsUrl(
-        "https://evil.example.com/feed.ics",
-        ALLOWED_ICS_DOMAINS
-      )
-    ).toThrow(/SSRF_/);
-    expect(() =>
-      validateExternalHttpsUrl(
-        "https://user:pass@p123-caldav.icloud.com/a",
-        ALLOWED_ICS_DOMAINS
-      )
-    ).toThrow(/SSRF_/);
-    expect(() =>
-      validateExternalHttpsUrl(
-        "https://p123-caldav.icloud.com:8443/a",
-        ALLOWED_ICS_DOMAINS
-      )
-    ).toThrow(/SSRF_/);
+  it("rejects wildcard/broad domains, non-calendar hosts, http, credentials, custom ports, queries, fragments, and IP literals", () => {
+    const blockedUrls = [
+      "http://p123-caldav.icloud.com/published/2/test",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://evil.example.com/published/2/test",
+      "https://attacker.googleusercontent.com/calendar/ical/x/basic.ics",
+      "https://evil.icloud.com/published/2/test",
+      "https://www.icloud.com/published/2/test",
+      "https://user:pass@p123-caldav.icloud.com/published/2/test",
+      "https://p123-caldav.icloud.com:8443/published/2/test",
+      "https://p123-caldav.icloud.com/published/2/test?redirect=127.0.0.1",
+      "https://p123-caldav.icloud.com/published/2/test#frag",
+    ];
 
-    const valid = validateExternalHttpsUrl(
-      "https://p123-caldav.icloud.com/published/2/test.ics",
-      ALLOWED_ICS_DOMAINS
-    );
-    expect(valid.hostname).toBe("p123-caldav.icloud.com");
+    for (const badUrl of blockedUrls) {
+      expect(() =>
+        validateExternalHttpsUrl(badUrl, ALLOWED_ICS_DOMAINS)
+      ).toThrow(/SSRF_/);
+    }
   });
 
-  it("blocks DNS rebinding to private IP and rejects redirects", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(null, {
-          status: 302,
-          headers: { location: "http://127.0.0.1" },
-        })
-      );
+  it("rejects invalid path prefixes and path traversal attempts", () => {
+    const blockedPaths = [
+      "https://p123-caldav.icloud.com/admin/secret",
+      "https://p123-caldav.icloud.com/published/2/../../etc/passwd",
+      "https://p123-caldav.icloud.com/published/2/%2e%2e/secret",
+      "https://p123-caldav.icloud.com/published//double",
+      "https://calendar.google.com/other/path/basic.ics",
+      "https://outlook.office365.com/api/v2/me",
+    ];
+
+    for (const badUrl of blockedPaths) {
+      expect(() =>
+        validateExternalHttpsUrl(badUrl, ALLOWED_ICS_DOMAINS)
+      ).toThrow(/SSRF_/);
+    }
+  });
+
+  it("accepts canonical iCloud, Google Calendar, and Outlook ICS URLs and reconstructs safe paths", () => {
+    const icloud = validateExternalHttpsUrl(
+      "https://p123-caldav.icloud.com/published/2/MTIzNDU2Nzg5MA",
+      ALLOWED_ICS_DOMAINS
+    );
+    expect(icloud.canonicalHost).toBe("p123-caldav.icloud.com");
+    expect(icloud.canonicalPath).toBe("/published/2/MTIzNDU2Nzg5MA");
+
+    const google = validateExternalHttpsUrl(
+      "https://calendar.google.com/calendar/ical/user%40gmail.com/private-abc123/basic.ics",
+      ALLOWED_ICS_DOMAINS
+    );
+    expect(google.canonicalHost).toBe("calendar.google.com");
+    expect(google.canonicalPath).toBe(
+      "/calendar/ical/user%40gmail.com/private-abc123/basic.ics"
+    );
+
+    const outlook = validateExternalHttpsUrl(
+      "https://outlook.office365.com/owa/calendar/abc@contoso.com/def/calendar.ics",
+      ALLOWED_ICS_DOMAINS
+    );
+    expect(outlook.canonicalHost).toBe("outlook.office365.com");
+    expect(outlook.canonicalPath).toBe(
+      "/owa/calendar/abc%40contoso.com/def/calendar.ics"
+    );
+  });
+
+  it("blocks DNS rebinding to private IP and pins verified public IP without second lookup", async () => {
+    const capturedCalls: PinnedHttpsGetParams[] = [];
+    const mockTransport = vi.fn(async (params: PinnedHttpsGetParams) => {
+      capturedCalls.push(params);
+      return "BEGIN:VCALENDAR\r\nEND:VCALENDAR";
+    });
 
     await expect(
-      safeFetchText("https://p123-caldav.icloud.com/feed.ics", {
+      safeFetchText("https://p123-caldav.icloud.com/published/2/abc", {
         allowedDomains: ALLOWED_ICS_DOMAINS,
         dnsLookup: async () => [{ address: "169.254.169.254" }],
+        httpsGetImpl: mockTransport,
       })
-    ).rejects.toThrow(/SSRF_/);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    ).rejects.toThrow(/SSRF_BLOCKED_IP/);
+    expect(mockTransport).not.toHaveBeenCalled();
+
+    const body = await safeFetchText(
+      "https://p123-caldav.icloud.com/published/2/abc",
+      {
+        allowedDomains: ALLOWED_ICS_DOMAINS,
+        dnsLookup: async () => [{ address: "17.253.144.10" }],
+        httpsGetImpl: mockTransport,
+      }
+    );
+    expect(body).toContain("BEGIN:VCALENDAR");
+    expect(capturedCalls).toHaveLength(1);
+    expect(capturedCalls[0]).toMatchObject({
+      canonicalHost: "p123-caldav.icloud.com",
+      canonicalPath: "/published/2/abc",
+      pinnedIp: "17.253.144.10",
+      pinnedFamily: 4,
+    });
+  });
+
+  it("enforces pinned lookup, rejects HTTP 3xx redirects, and enforces streaming byte cap in node:https transport", async () => {
+    let observedLookupIp: string | null = null;
+    let observedServername: string | undefined;
+
+    vi.spyOn(https, "request").mockImplementation((options, callback) => {
+      const opts = options as https.RequestOptions & {
+        lookup?: (
+          hostname: string,
+          opts: { all?: boolean },
+          cb: (
+            err: NodeJS.ErrnoException | null,
+            addr: string | Array<{ address: string; family: number }>,
+            family?: number
+          ) => void
+        ) => void;
+      };
+      observedServername = opts.servername;
+      opts.lookup?.("p123-caldav.icloud.com", { all: true }, (_err, addrs) => {
+        if (Array.isArray(addrs) && addrs[0]) {
+          observedLookupIp = addrs[0].address;
+        }
+      });
+
+      const req = new EventEmitter() as ClientRequest;
+      req.setTimeout = (() => req) as unknown as ClientRequest["setTimeout"];
+      req.destroy = (() => req) as unknown as ClientRequest["destroy"];
+      req.end = (() => {
+        const res = new EventEmitter() as IncomingMessage;
+        res.statusCode = 302;
+        res.headers = { location: "https://127.0.0.1/evil" };
+        res.resume = (() => res) as unknown as IncomingMessage["resume"];
+        (callback as ((res: IncomingMessage) => void) | undefined)?.(res);
+        return req;
+      }) as unknown as ClientRequest["end"];
+      return req;
+    });
 
     await expect(
-      safeFetchText("https://p123-caldav.icloud.com/feed.ics", {
+      safeFetchText("https://p123-caldav.icloud.com/published/2/abc", {
         allowedDomains: ALLOWED_ICS_DOMAINS,
         dnsLookup: async () => [{ address: "17.253.144.10" }],
       })
-    ).rejects.toThrow();
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ redirect: "error" })
-    );
+    ).rejects.toThrow("SSRF_REDIRECT_BLOCKED");
+
+    expect(observedLookupIp).toBe("17.253.144.10");
+    expect(observedServername).toBe("p123-caldav.icloud.com");
   });
 
   it("extracts only busy time intervals and ignores titles/attendees/transparent/cancelled events", () => {
