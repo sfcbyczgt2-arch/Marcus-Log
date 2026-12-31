@@ -3,7 +3,6 @@ import { Activity, Bike, Scale, ShieldCheck } from "lucide-react";
 import { requireAuthorizedUser } from "@/lib/auth/session";
 import { USER_SETTINGS_TRENDS_SELECT } from "@/lib/dto";
 import { formatGermanNumber } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -11,6 +10,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  TrendsDashboard,
+  type ArchivePlanRow,
+} from "@/components/trends/TrendsDashboard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,31 +24,84 @@ export const metadata: Metadata = {
 export default async function TrendsPage() {
   const { supabase, user } = await requireAuthorizedUser();
 
-  const { data: settings } = await supabase
-    .from("user_settings")
-    .select(USER_SETTINGS_TRENDS_SELECT)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const [
+    { data: settings },
+    { data: metrics },
+    { data: workouts },
+    { data: plans },
+  ] = await Promise.all([
+    supabase
+      .from("user_settings")
+      .select(USER_SETTINGS_TRENDS_SELECT)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("daily_metrics")
+      .select("date, weight_kg, muscle_mass_kg, body_fat_pct, sleep_hours, resting_hr")
+      .eq("user_id", user.id)
+      .order("date", { ascending: true })
+      .limit(365),
+    supabase
+      .from("synced_workouts")
+      .select("started_at, tss, avg_watts, avg_hr")
+      .eq("user_id", user.id)
+      .order("started_at", { ascending: true })
+      .limit(365),
+    supabase
+      .from("weekly_plans")
+      .select("id, week_id, sprint_number, title, status, medical_veto_json, joint_findings_json")
+      .eq("user_id", user.id)
+      .order("week_id", { ascending: false })
+      .limit(24),
+  ]);
+
+  const latestWeight =
+    [...(metrics ?? [])]
+      .reverse()
+      .find((m) => typeof m.weight_kg === "number")?.weight_kg ??
+    settings?.baseline_weight_kg ??
+    80.8;
+  const latestFfm =
+    [...(metrics ?? [])]
+      .reverse()
+      .find((m) => typeof m.muscle_mass_kg === "number")?.muscle_mass_kg ??
+    settings?.baseline_ffm_kg ??
+    66.43;
+  const latestKfa =
+    [...(metrics ?? [])]
+      .reverse()
+      .find((m) => typeof m.body_fat_pct === "number")?.body_fat_pct ??
+    settings?.baseline_kfa_pct ??
+    17.8;
+
+  const archivePlans: ArchivePlanRow[] = (plans ?? []).map((p) => {
+    const veto =
+      p.medical_veto_json && typeof p.medical_veto_json === "object"
+        ? (p.medical_veto_json as { active?: unknown })
+        : {};
+    const findings = Array.isArray(p.joint_findings_json)
+      ? p.joint_findings_json.filter((f): f is string => typeof f === "string")
+      : [];
+    return {
+      id: p.id,
+      week_id: p.week_id,
+      sprint_number: p.sprint_number,
+      title: p.title,
+      status: p.status,
+      vetoActive: veto.active === true,
+      findings,
+    };
+  });
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Langfristiger Nordstern im eigenen Tempo
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Trends &amp; Journal-Archiv
-          </h1>
-        </div>
-        <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1 text-xs font-medium text-muted-foreground">
-          <span className="rounded-lg bg-surface-muted px-2.5 py-1 text-foreground">
-            4W
-          </span>
-          <span className="px-2.5 py-1">12W</span>
-          <span className="px-2.5 py-1">6M</span>
-          <span className="px-2.5 py-1">Gesamt</span>
-        </div>
+      <header className="border-b border-border pb-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Langfristiger Nordstern im eigenen Tempo
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+          Trends &amp; Journal-Archiv
+        </h1>
       </header>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -56,7 +112,7 @@ export default async function TrendsPage() {
               <Scale className="h-4 w-4 text-muted-foreground" />
             </CardDescription>
             <CardTitle className="text-2xl tabular-nums">
-              {formatGermanNumber(settings?.baseline_weight_kg ?? 80.8, 1)} kg
+              {formatGermanNumber(latestWeight, 1)} kg
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground tabular-nums">
@@ -76,7 +132,7 @@ export default async function TrendsPage() {
               <ShieldCheck className="h-4 w-4 text-health" />
             </CardDescription>
             <CardTitle className="text-2xl text-health tabular-nums">
-              {formatGermanNumber(settings?.baseline_ffm_kg ?? 66.43, 2)} kg
+              {formatGermanNumber(latestFfm, 2)} kg
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground tabular-nums">
@@ -94,7 +150,7 @@ export default async function TrendsPage() {
               <Activity className="h-4 w-4 text-muted-foreground" />
             </CardDescription>
             <CardTitle className="text-2xl tabular-nums">
-              {formatGermanNumber(settings?.baseline_kfa_pct ?? 17.8, 1)} %
+              {formatGermanNumber(latestKfa, 1)} %
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground tabular-nums">
@@ -127,19 +183,14 @@ export default async function TrendsPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Gleitende Verlaufsdiagramme &amp; Journal-Archiv</CardTitle>
-            <Badge variant="neutral">Recharts in Meilenstein 5</Badge>
-          </div>
-          <CardDescription>
-            Sobald Intervals.icu-Workouts, Withings-Messungen und
-            Sonntags-Reviews einlaufen, erscheinen hier ruhige gleitende
-            Durchschnitte ohne tägliches Rauschen.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <TrendsDashboard
+        metrics={metrics ?? []}
+        workouts={workouts ?? []}
+        archivePlans={archivePlans}
+        targetWeightKg={settings?.target_weight_kg ?? 78.5}
+        minFfmKg={settings?.min_ffm_kg ?? 66.5}
+        targetKfaPct={settings?.target_kfa_pct ?? 14.0}
+      />
     </div>
   );
 }
