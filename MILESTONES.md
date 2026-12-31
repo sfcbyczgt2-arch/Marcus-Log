@@ -48,17 +48,20 @@ Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Defin
 - **UI & Alltag (`Einstellungen`, `Heute`, `Plan`):** Interaktives `IntegrationsPanel` + GPS-Standort-Button, adaptiver `Heute`-Modus (Morning/Afternoon/Evening), Team-Funk-Synthese (gecached), 10s-Quick-Log, 1-Klick-Mahlzeiten-Presets, Live-7-Tage-Rennrad-Radar
 - **4-stufige Negativ-Tests** für SSRF/ICS, Outdoor-Scoring, Apple-Health-Webhook (`401`/`400`/`413`/`409`/`503`) & Intervals/Heute-Grenzen
 
+### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen) *(PR #5)*
+- **Gemini Security Gateway (`src/lib/ai/gemini-gateway.ts`):** Fest codierte Gemini-Endpunkte (`gemini-2.5-flash` / `gemini-2.5-pro`), `x-goog-api-key`-Header, Prompt-Injection-Delimiter (`<untrusted_data>` inkl. Tag-Neutralisierung), Per-User Rate Limit, **`checkAiBudgetCircuitBreaker()`** (`503 Service Paused`, Rest-App läuft weiter), strikte Zod-`.strict()`-Validierung und serverseitiges Append-Only-Logging (`ai_usage_logs`).
+- **Upload-Sicherheit (`src/lib/security/upload.ts`):** Serverseitige Magic-Bytes-Prüfung (nur echtes JPEG/PNG/PDF), harte Limits (`<= 5 MB` Foto / `<= 10 MB` PDF), zufällige UUID-Pfade (`<userId>/<category>/<uuid>.<ext>`), Signed-URL-Cap (`<= 60 Sek.`) und **sofortiges Löschen** verarbeiteter Rohdateien im `finally`-Block.
+- **Fachliches Modul (`Küche & Einkauf`):**
+  - **Kantinen-Berater (`CanteenAdvisorView`):** Wochen-PDF/Foto (`Strg+V`)/Text-Analyse, Makro-Schätzung + Konfidenz, Tages-Gewinner, Salatbar-Tipp, Makro-Fallen, Live-Abend-Proteinlücke und 1-Klick-Übernahme in `meal_logs`.
+  - **Ad-hoc-Rezeptgenerator (`AdhocRecipeView`):** Freitext, Kontext-Chips, Portionsmodus, optionales Kühlschrank-Foto und „Als Favorit speichern“.
+  - **Wochen-Ernährungsplan (`MealPlanView`):** KI-7-Tage-Plan gekoppelt an Trainings-/Alltagsmodi und Kalorien-/Protein-Korridore inkl. Budget-Anzeige.
+  - **Favoriten & Edeka-Matkovic-Einkaufsliste (`RecipeFavoritesView`, `ShoppingListCard`):** Portions-Skalierer (`1x`, `2x Meal-Prep`, `Familie 2+2`, `Gäste 4×`), automatisches Zusammenfassen doppelter Zutaten, Sortierung nach Edeka-Laufweg und **1-Klick-Transfer zu Google Notizen** (PC Clipboard ohne Aufzählungszeichen + Direct-Open; Mobile Web Share API).
+- **4-stufige Negativ-Tests:** `upload-security.test.ts`, `gemini-gateway.test.ts`, `kitchen-logic.test.ts` & `kitchen-actions-auth.test.ts` (Unauth, `USER_B`, gefälschte Magic Bytes, Unknown-Keys, AI-Budget-Circuit-Breaker `503`).
+- **Dependency-Security:** `npm audit fix` (0 Vulnerabilities inkl. Behebung der neuen `ws`-High-Advisories).
+
 ---
 
 ## Kommende Meilensteine (angepasster Projektpfad)
-
-### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen)
-- **Fachlicher Scope:** Wochen-Ernährungsplan, Kantinen-Berater (PDF/Foto/Text → KI-Makros), Ad-hoc-Rezeptgenerator (inkl. Kühlschrank-Foto), Favoriten-Bibliothek & Edeka-Matkovic-Einkaufsliste inkl. `keep.google.com`-Transfer.
-- **Vorab-Threat-Model:** (1) Prompt-Injection über Kantinen-PDF/Foto-Text, (2) getarnte/übergroße Uploads & XSS über Auslieferung, (3) Gemini-Kosten-Exhaustion (`> 5 €`/Monat).
-- **M1.6-Integration:**
-  - Zentrales **Gemini Security Gateway** prüft vor jedem API-Call **`checkAiBudgetCircuitBreaker()`** (`503 Service Paused`, während Küche/Favoriten/Journal normal weiterlaufen!).
-  - Roh-Fotos/PDFs (Magic-Bytes-Prüfung, ≤ 5 MB / ≤ 10 MB, Signed URLs ≤ 60 Sek. `attachment`) werden nach bestätigtem Import **sofort gelöscht**; abgebrochene Uploads räumt automatisch der tägliche **M1.6-Hygiene-Cron** (`> 24 Std.`) ab.
-- **4-stufige Negativ-Test-DoD:** Unauth/USER_B (`401/403`), gefälschte Magic Bytes & Übergröße (abgelehnt), manipulierte KI-Antwort mit Unknown-Key/Injection (verworfen), ausgelöster AI-Budget-Circuit-Breaker (`503 Service Paused`).
 
 ### Meilenstein 4 — 3er-Beratergremium, Papier-OCR & 1-Seiten-DIN-A4-PDF (`Review & Coach`)
 - **Fachlicher Scope:** 1-Seiten-DIN-A4-PDF exakt nach `SPEC.md` §5.6 (inkl. QR-Code), Foto-Upload + Vision-OCR + Side-by-Side-Prüfansicht, 3er-Gremium (Lauren, Pogačar, Dr. Weigl inkl. Veto) & Nachfrage-Chat.

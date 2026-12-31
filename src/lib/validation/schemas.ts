@@ -208,3 +208,217 @@ export const removeMealLogInputSchema = z
     id: z.string().uuid("Ungültige Mahlzeit-ID."),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Milestone 3: Küche (Kantinen-Berater, Ad-hoc-Rezepte, Ernährungsplan, Einkauf)
+// ---------------------------------------------------------------------------
+
+export const confidenceLevelSchema = z.enum(["high", "medium", "low"]);
+export type ConfidenceLevel = z.infer<typeof confidenceLevelSchema>;
+
+export const recipeCuisineSchema = z.enum([
+  "Französisch",
+  "Italienisch",
+  "Deutsche Landküche",
+  "Mediterran",
+  "Fitness-Alltag",
+]);
+export type RecipeCuisine = z.infer<typeof recipeCuisineSchema>;
+
+export const portionModeSchema = z.enum([
+  "single",
+  "meal_prep_2",
+  "family_2_plus_2",
+  "guests_4",
+]);
+export type PortionMode = z.infer<typeof portionModeSchema>;
+
+export const canteenDishSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(320).default(""),
+    est_kcal: z.number().finite().int().min(50).max(2500),
+    est_protein_g: z.number().finite().int().min(0).max(180),
+    est_carbs_g: z.number().finite().int().min(0).max(250),
+    est_fat_g: z.number().finite().int().min(0).max(180),
+    confidence: confidenceLevelSchema,
+    macro_trap: z.string().trim().max(200).nullable().default(null),
+    is_winner: z.boolean().default(false),
+  })
+  .strict();
+export type CanteenDish = z.infer<typeof canteenDishSchema>;
+
+export const canteenDaySchema = z
+  .object({
+    day_label: z.string().trim().min(1).max(40),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .default(null),
+    winner_name: z.string().trim().min(1).max(160),
+    salad_bar_tip: z.string().trim().min(1).max(280),
+    coach_note: z.string().trim().max(320).default(""),
+    dishes: z.array(canteenDishSchema).min(1).max(8),
+  })
+  .strict();
+export type CanteenDay = z.infer<typeof canteenDaySchema>;
+
+export const canteenAnalysisResponseSchema = z
+  .object({
+    summary: z.string().trim().min(1).max(400),
+    days: z.array(canteenDaySchema).min(1).max(7),
+  })
+  .strict();
+export type CanteenAnalysisResponse = z.infer<
+  typeof canteenAnalysisResponseSchema
+>;
+
+export const canteenTextInputSchema = z
+  .object({
+    menu_text: z.string().trim().min(10, "Bitte mindestens ein Gericht eingeben.").max(8000),
+    training_context: z.string().trim().max(300).optional(),
+  })
+  .strict();
+
+export const logCanteenMealInputSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Datum muss YYYY-MM-DD sein"),
+    title: z.string().trim().min(1).max(160),
+    est_kcal: z.number().finite().int().min(50).max(2500),
+    est_protein_g: z.number().finite().int().min(0).max(180),
+    est_carbs_g: z.number().finite().int().min(0).max(250).nullable().optional(),
+    est_fat_g: z.number().finite().int().min(0).max(180).nullable().optional(),
+  })
+  .strict();
+
+export const adhocRecipeRequestSchema = z
+  .object({
+    prompt: z.string().trim().min(3, "Bitte kurz Zutaten oder Wunsch eingeben.").max(1200),
+    chips: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+    servings_mode: portionModeSchema.default("single"),
+  })
+  .strict();
+export type AdhocRecipeRequest = z.infer<typeof adhocRecipeRequestSchema>;
+
+export const generatedRecipeSchema = z
+  .object({
+    title: z.string().trim().min(2).max(120),
+    cuisine: z.string().trim().min(2).max(60),
+    prep_minutes: z.number().finite().int().min(5).max(180),
+    uses_thermomix: z.boolean(),
+    family_friendly: z.boolean(),
+    low_carb: z.boolean(),
+    servings_base: z.number().finite().int().min(1).max(8).default(1),
+    est_kcal: z.number().finite().int().min(100).max(2200),
+    est_protein_g: z.number().finite().int().min(5).max(160),
+    est_carbs_g: z.number().finite().int().min(0).max(250),
+    est_fat_g: z.number().finite().int().min(0).max(150),
+    ingredients: z.array(recipeIngredientSchema).min(2).max(24),
+    steps: z.array(z.string().trim().min(2).max(400)).min(2).max(12),
+    family_portion_tip: z.string().trim().max(320).nullable().default(null),
+    coach_note: z.string().trim().max(260).nullable().default(null),
+  })
+  .strict();
+export type GeneratedRecipe = z.infer<typeof generatedRecipeSchema>;
+
+export const adhocRecipeResponseSchema = z
+  .object({
+    detected_ingredients: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+    recipes: z.array(generatedRecipeSchema).min(1).max(3),
+  })
+  .strict();
+export type AdhocRecipeResponse = z.infer<typeof adhocRecipeResponseSchema>;
+
+export const saveGeneratedRecipeInputSchema = z
+  .object({
+    title: z.string().trim().min(2).max(120),
+    cuisine: z.string().trim().min(2).max(60),
+    meal_slot: z.enum(["breakfast", "lunch", "dinner", "snack"]).default("dinner"),
+    prep_minutes: z.number().finite().int().min(5).max(180),
+    servings_base: z.number().finite().int().min(1).max(8).default(1),
+    uses_thermomix: z.boolean(),
+    family_friendly: z.boolean(),
+    low_carb: z.boolean(),
+    est_kcal: z.number().finite().int().min(100).max(2200),
+    est_protein_g: z.number().finite().int().min(5).max(160),
+    est_carbs_g: z.number().finite().int().min(0).max(250).nullable().optional(),
+    est_fat_g: z.number().finite().int().min(0).max(150).nullable().optional(),
+    ingredients: z.array(recipeIngredientSchema).min(1).max(24),
+    steps_md: z.string().trim().min(5).max(4000),
+    family_portion_tip: z.string().trim().max(320).nullable().optional(),
+  })
+  .strict();
+
+export const toggleRecipeFavoriteInputSchema = z
+  .object({
+    id: z.string().uuid("Ungültige Rezept-ID."),
+    is_favorite: z.boolean(),
+  })
+  .strict();
+
+export const shoppingItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(80),
+    name: z.string().trim().min(1).max(120),
+    amount: z.string().trim().min(1).max(80),
+    aisle: edekaAisleSchema,
+    checked: z.boolean(),
+    source_label: z.string().trim().max(120).optional(),
+  })
+  .strict();
+export type ShoppingItem = z.infer<typeof shoppingItemSchema>;
+
+export const addRecipeToShoppingListSchema = z
+  .object({
+    recipe_id: z.string().uuid("Ungültige Rezept-ID."),
+    portion_mode: portionModeSchema.default("single"),
+  })
+  .strict();
+
+export const addCustomShoppingItemSchema = z
+  .object({
+    name: z.string().trim().min(1, "Bitte Artikelnamen eingeben.").max(120),
+    amount: z.string().trim().min(1).max(60).default("1x"),
+    aisle: edekaAisleSchema.default("1. Obst & Gemüse"),
+  })
+  .strict();
+
+export const toggleShoppingItemSchema = z
+  .object({
+    list_id: z.string().uuid("Ungültige Listen-ID."),
+    item_id: z.string().trim().min(1).max(80),
+    checked: z.boolean(),
+  })
+  .strict();
+
+export const clearCheckedShoppingItemsSchema = z
+  .object({
+    list_id: z.string().uuid("Ungültige Listen-ID."),
+  })
+  .strict();
+
+export const mealPlanDaySchema = z
+  .object({
+    day_label: z.string().trim().min(1).max(30),
+    day_type: z.enum(["Ruhetag", "Krafttag", "Radtag"]),
+    kcal_target: z.number().finite().int().min(1400).max(4500),
+    protein_target_g: z.number().finite().int().min(100).max(280),
+    breakfast: z.string().trim().min(1).max(180),
+    lunch: z.string().trim().min(1).max(220),
+    dinner: z.string().trim().min(1).max(220),
+    snack_or_timing: z.string().trim().max(220).default(""),
+  })
+  .strict();
+export type MealPlanDay = z.infer<typeof mealPlanDaySchema>;
+
+export const weeklyMealPlanResponseSchema = z
+  .object({
+    week_focus: z.string().trim().min(1).max(280),
+    days: z.array(mealPlanDaySchema).min(5).max(7),
+  })
+  .strict();
+export type WeeklyMealPlanResponse = z.infer<
+  typeof weeklyMealPlanResponseSchema
+>;
+

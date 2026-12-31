@@ -3,29 +3,58 @@
 import * as React from "react";
 import { BookHeart, CalendarRange, ChefHat, Utensils } from "lucide-react";
 import type { RecipeFavoriteDto } from "@/lib/dto";
+import type {
+  CanteenAnalysisResponse,
+  ShoppingItem,
+} from "@/lib/validation/schemas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { RecipeFavoritesView } from "@/components/kueche/RecipeFavoritesView";
+import { CanteenAdvisorView } from "@/components/kueche/CanteenAdvisorView";
+import { AdhocRecipeView } from "@/components/kueche/AdhocRecipeView";
+import { MealPlanView } from "@/components/kueche/MealPlanView";
 
 interface KitchenTabsProps {
   initialTab: string;
+  todayIso: string;
   recipes: RecipeFavoriteDto[];
   supermarketName: string;
   aisles: string[];
+  googleKeepListUrl: string | null;
+  shoppingListId: string | null;
+  shoppingItems: ShoppingItem[];
+  lastExportedAt: string | null;
+  canteenAnalysis: CanteenAnalysisResponse | null;
+  canteenWeekId: string | null;
+  dailyKcalTarget: number;
+  dailyProteinTargetG: number;
+  loggedKcalToday: number;
+  loggedProteinTodayG: number;
+  kcalCorridorText: string;
+  proteinTargetText: string;
+  monthlyAiCostEur: number;
+  monthlyAiCapEur: number;
 }
 
 export function KitchenTabs({
   initialTab,
+  todayIso,
   recipes,
   supermarketName,
   aisles,
+  googleKeepListUrl,
+  shoppingListId,
+  shoppingItems,
+  lastExportedAt,
+  canteenAnalysis,
+  canteenWeekId,
+  dailyKcalTarget,
+  dailyProteinTargetG,
+  loggedKcalToday,
+  loggedProteinTodayG,
+  kcalCorridorText,
+  proteinTargetText,
+  monthlyAiCostEur,
+  monthlyAiCapEur,
 }: KitchenTabsProps) {
   const validTabs = new Set(["plan", "kantine", "adhoc", "favoriten"]);
   const resolvedDefault = validTabs.has(initialTab) ? initialTab : "favoriten";
@@ -57,60 +86,36 @@ export function KitchenTabs({
           recipes={recipes}
           supermarketName={supermarketName}
           aisles={aisles}
+          googleKeepListUrl={googleKeepListUrl}
+          initialShoppingListId={shoppingListId}
+          initialShoppingItems={shoppingItems}
+          initialLastExportedAt={lastExportedAt}
         />
       </TabsContent>
 
       <TabsContent value="plan">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Wochen-Ernährungsplan (Sport + Nordstern)</CardTitle>
-              <Badge variant="health">Meilenstein 3</Badge>
-            </div>
-            <CardDescription>
-              Koppelt aktiven Trainingsplan (Ruhetag vs. Krafttag vs. Radtag
-              inkl. 18:00-Uhr-Carb-Timing), 4-Wochen-Nordstern-Trend,
-              Alltagsmodus und feste Routinen (Skyr-Bowl, Rührei, Isoclear Whey).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Die vollständige KI-Ernährungsplan-Generierung &amp; der lockere
-            Tages-Kompass werden in Meilenstein 3 freigeschaltet.
-          </CardContent>
-        </Card>
+        <MealPlanView
+          kcalCorridorText={kcalCorridorText}
+          proteinTargetText={proteinTargetText}
+          monthlyAiCostEur={monthlyAiCostEur}
+          monthlyAiCapEur={monthlyAiCapEur}
+        />
       </TabsContent>
 
       <TabsContent value="kantine">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Kantinen-Berater (Büro-Modus)</CardTitle>
-              <Badge variant="health">Meilenstein 3</Badge>
-            </div>
-            <CardDescription>
-              Wochen-PDF-Upload (Drag &amp; Drop / ohne Nährwertangaben →
-              fundierte Makro-Schätzung per Gemini), Tages-Foto/Screenshot (`Strg+V`),
-              Gewinner-Wahl, Salatbar-Tipp und Abend-Proteinlücke.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <CanteenAdvisorView
+          todayIso={todayIso}
+          initialAnalysis={canteenAnalysis}
+          initialWeekId={canteenWeekId}
+          dailyKcalTarget={dailyKcalTarget}
+          dailyProteinTargetG={dailyProteinTargetG}
+          loggedKcalToday={loggedKcalToday}
+          loggedProteinTodayG={loggedProteinTodayG}
+        />
       </TabsContent>
 
       <TabsContent value="adhoc">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Ad-hoc-Rezeptgenerator</CardTitle>
-              <Badge variant="health">Meilenstein 3</Badge>
-            </div>
-            <CardDescription>
-              Freitext / Spracheingabe, Kühlschrank-/Zutaten-Foto (Gemini Vision)
-              und schnelle Kontext-Chips (`15 Min. Home-Office`, `Thermomix`,
-              `Familie &amp; Kinder 2+2`, `Französisch`, `Italienisch`,
-              `Deutsche Landküche`).
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <AdhocRecipeView />
       </TabsContent>
     </Tabs>
   );

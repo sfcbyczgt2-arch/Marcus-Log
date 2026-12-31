@@ -4,23 +4,37 @@ import * as React from "react";
 import {
   Clock,
   Flame,
+  Heart,
+  Loader2,
   Search,
   ShoppingBasket,
-  Sparkles,
   Users,
 } from "lucide-react";
+import {
+  addRecipeToShoppingListAction,
+  toggleRecipeFavoriteAction,
+} from "@/app/(app)/kueche/actions";
 import type { RecipeFavoriteDto } from "@/lib/dto";
-import type { RecipeIngredient } from "@/lib/validation/schemas";
+import {
+  PORTION_MODE_META,
+  scaleRecipeIngredients,
+} from "@/lib/kitchen/shopping";
+import type {
+  PortionMode,
+  RecipeIngredient,
+  ShoppingItem,
+} from "@/lib/validation/schemas";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ShoppingListCard } from "@/components/kueche/ShoppingListCard";
 
 type FilterKey =
   | "all"
@@ -45,20 +59,52 @@ export function RecipeFavoritesView({
   recipes,
   supermarketName,
   aisles,
+  googleKeepListUrl,
+  initialShoppingListId,
+  initialShoppingItems,
+  initialLastExportedAt,
 }: {
   recipes: RecipeFavoriteDto[];
   supermarketName: string;
   aisles: string[];
+  googleKeepListUrl: string | null;
+  initialShoppingListId: string | null;
+  initialShoppingItems: ShoppingItem[];
+  initialLastExportedAt: string | null;
 }) {
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<FilterKey>("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(
     recipes[0]?.id ?? null
   );
+  const [portionMode, setPortionMode] =
+    React.useState<PortionMode>("single");
+  const [favoriteOverrides, setFavoriteOverrides] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [shoppingListId, setShoppingListId] = React.useState<string | null>(
+    initialShoppingListId
+  );
+  const [shoppingItems, setShoppingItems] = React.useState<ShoppingItem[]>(
+    initialShoppingItems
+  );
+  const [addingToList, setAddingToList] = React.useState(false);
+  const [listMessage, setListMessage] = React.useState<string | null>(null);
+  const [listError, setListError] = React.useState<string | null>(null);
+
+  const localRecipes = React.useMemo(
+    () =>
+      recipes.map((r) =>
+        r.id in favoriteOverrides
+          ? { ...r, is_favorite: favoriteOverrides[r.id] }
+          : r
+      ),
+    [recipes, favoriteOverrides]
+  );
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    return recipes.filter((r) => {
+    return localRecipes.filter((r) => {
       if (filter === "thermomix" && !r.uses_thermomix) return false;
       if (filter === "family" && !r.family_friendly) return false;
       if (filter === "low_carb" && !r.low_carb) return false;
@@ -77,17 +123,62 @@ export function RecipeFavoritesView({
         r.steps_md.toLowerCase().includes(q)
       );
     });
-  }, [recipes, query, filter]);
+  }, [localRecipes, query, filter]);
 
   const activeRecipe =
     filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
 
-  const ingredients = React.useMemo(() => {
+  const baseIngredients = React.useMemo(() => {
     if (!activeRecipe || !Array.isArray(activeRecipe.ingredients_json)) {
       return [] as RecipeIngredient[];
     }
     return activeRecipe.ingredients_json as unknown as RecipeIngredient[];
   }, [activeRecipe]);
+
+  const scaledIngredients = React.useMemo(
+    () => scaleRecipeIngredients(baseIngredients, portionMode),
+    [baseIngredients, portionMode]
+  );
+
+  async function handleAddRecipeToList() {
+    if (!activeRecipe) return;
+    setAddingToList(true);
+    setListMessage(null);
+    setListError(null);
+    try {
+      const res = await addRecipeToShoppingListAction({
+        recipe_id: activeRecipe.id,
+        portion_mode: portionMode,
+      });
+      if (!res.ok) {
+        setListError(res.error);
+        return;
+      }
+      setShoppingListId(res.data.list_id);
+      setShoppingItems(res.data.items);
+      setListMessage(
+        `Zutaten für „${activeRecipe.title}“ (${PORTION_MODE_META[portionMode].label}) ergänzt.`
+      );
+    } finally {
+      setAddingToList(false);
+    }
+  }
+
+  async function handleToggleFavorite(recipe: RecipeFavoriteDto) {
+    const next = !recipe.is_favorite;
+    setFavoriteOverrides((prev) => ({ ...prev, [recipe.id]: next }));
+    const res = await toggleRecipeFavoriteAction({
+      id: recipe.id,
+      is_favorite: next,
+    });
+    if (!res.ok) {
+      setFavoriteOverrides((prev) => ({
+        ...prev,
+        [recipe.id]: recipe.is_favorite,
+      }));
+      setListError(res.error);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -125,9 +216,9 @@ export function RecipeFavoritesView({
         </div>
       </div>
 
-      {/* Desktop Split-View: Left List / Right Detail */}
+      {/* Desktop Split-View: Left List / Right Detail + Shopping List */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="space-y-2.5 xl:col-span-6">
+        <div className="space-y-2.5 xl:col-span-5">
           {filtered.length === 0 ? (
             <Card>
               <CardContent className="p-6 text-center text-sm text-muted-foreground">
@@ -141,7 +232,10 @@ export function RecipeFavoritesView({
                 <button
                   key={recipe.id}
                   type="button"
-                  onClick={() => setSelectedId(recipe.id)}
+                  onClick={() => {
+                    setSelectedId(recipe.id);
+                    setListMessage(null);
+                  }}
                   className={cn(
                     "w-full rounded-2xl border p-4 text-left transition-colors",
                     selected
@@ -181,26 +275,42 @@ export function RecipeFavoritesView({
           )}
         </div>
 
-        <div className="space-y-4 xl:col-span-6">
+        <div className="space-y-4 xl:col-span-7">
           {activeRecipe && (
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge variant="health">{activeRecipe.cuisine}</Badge>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    Basis: {activeRecipe.servings_base} Portion ·{" "}
-                    {activeRecipe.prep_minutes} Min.
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="health">{activeRecipe.cuisine}</Badge>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {activeRecipe.prep_minutes} Min.
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleToggleFavorite(activeRecipe)}
+                  >
+                    <Heart
+                      className={cn(
+                        "h-4 w-4",
+                        activeRecipe.is_favorite &&
+                          "fill-rose-500 text-rose-500"
+                      )}
+                    />
+                    {activeRecipe.is_favorite ? "Favorit" : "Merken"}
+                  </Button>
                 </div>
                 <CardTitle className="pt-1 text-lg">
                   {activeRecipe.title}
                 </CardTitle>
                 <div className="flex flex-wrap gap-3 pt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                  <span className="inline-flex items-center gap-1 text-foreground font-semibold">
+                  <span className="inline-flex items-center gap-1 font-semibold text-foreground">
                     <Flame className="h-3.5 w-3.5 text-strength" />
                     {activeRecipe.est_kcal} kcal
                   </span>
-                  <span className="text-health font-semibold">
+                  <span className="font-semibold text-health">
                     {activeRecipe.est_protein_g} g Protein
                   </span>
                   {activeRecipe.est_carbs_g !== null && (
@@ -213,12 +323,34 @@ export function RecipeFavoritesView({
               </CardHeader>
 
               <CardContent className="space-y-4">
-                <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Zutaten (Laufweg {supermarketName})
-                  </h4>
-                  <ul className="mt-2 divide-y divide-border/70 rounded-xl border border-border bg-background/60">
-                    {ingredients.map((ing, idx) => (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Portions-Skalierer
+                    </h4>
+                    <div className="flex flex-wrap gap-1">
+                      {(Object.keys(PORTION_MODE_META) as PortionMode[]).map(
+                        (mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setPortionMode(mode)}
+                            className={cn(
+                              "rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
+                              portionMode === mode
+                                ? "border-foreground bg-foreground text-background"
+                                : "border-border bg-background text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            {PORTION_MODE_META[mode].label}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  <ul className="divide-y divide-border/70 rounded-xl border border-border bg-background/60">
+                    {scaledIngredients.map((ing, idx) => (
                       <li
                         key={`${ing.name}-${idx}`}
                         className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
@@ -237,6 +369,28 @@ export function RecipeFavoritesView({
                       </li>
                     ))}
                   </ul>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={addingToList}
+                      onClick={handleAddRecipeToList}
+                    >
+                      {addingToList ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShoppingBasket className="h-3.5 w-3.5" />
+                      )}
+                      Auf Einkaufsliste ({PORTION_MODE_META[portionMode].label})
+                    </Button>
+                  </div>
+                  {listMessage && (
+                    <p className="text-xs text-health">{listMessage}</p>
+                  )}
+                  {listError && (
+                    <p className="text-xs text-destructive">{listError}</p>
+                  )}
                 </div>
 
                 <div>
@@ -260,27 +414,18 @@ export function RecipeFavoritesView({
             </Card>
           )}
 
-          {/* Edeka Matkovic Aisle Preview */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <ShoppingBasket className="h-4 w-4 text-health" />
-                Einkaufslisten-Sortierung: {supermarketName}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Abteilungsreihenfolge für Meilenstein 3 (inkl. 1-Klick-Transfer zu
-                Google Notizen).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-1.5">
-              {aisles.map((aisle) => (
-                <Badge key={aisle} variant="neutral">
-                  <Sparkles className="h-3 w-3 text-health" />
-                  {aisle}
-                </Badge>
-              ))}
-            </CardContent>
-          </Card>
+          <ShoppingListCard
+            listId={shoppingListId}
+            items={shoppingItems}
+            onItemsChange={(nextId, nextItems) => {
+              setShoppingListId(nextId);
+              setShoppingItems(nextItems);
+            }}
+            supermarketName={supermarketName}
+            aisles={aisles}
+            googleKeepListUrl={googleKeepListUrl}
+            lastExportedAt={initialLastExportedAt}
+          />
         </div>
       </div>
     </div>

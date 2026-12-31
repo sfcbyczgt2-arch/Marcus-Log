@@ -203,3 +203,62 @@ export function toIntegrationStatusDto(
   };
 }
 
+export const USER_SETTINGS_KUECHE_SELECT =
+  "supermarket_name, supermarket_aisle_order_json, google_keep_list_url, kcal_rest_min, kcal_rest_max, kcal_strength_min, kcal_strength_max, kcal_bike_min, kcal_bike_max, protein_target_min_g, protein_target_max_g, default_weekday_modes_json" as const;
+
+export const CANTEEN_MENU_SELECT =
+  "id, week_id, source_type, parsed_days_json, created_at" as const;
+
+export const SHOPPING_LIST_SELECT =
+  "id, title, status, items_json, last_exported_to_keep_at, updated_at" as const;
+
+export const AI_USAGE_SUMMARY_SELECT =
+  "prompt_tokens, output_tokens, estimated_cost_eur, created_at" as const;
+
+export interface CanteenMenuDto {
+  id: string;
+  week_id: string;
+  source_type: string;
+  parsed_days_json: NonNullable<Json>;
+  created_at: string;
+}
+
+export interface ShoppingListDto {
+  id: string;
+  title: string;
+  status: string;
+  items_json: NonNullable<Json>;
+  last_exported_to_keep_at: string | null;
+  updated_at: string;
+}
+
+export function toCanteenMenuDto(
+  row: Pick<
+    Database["public"]["Tables"]["canteen_menus"]["Row"],
+    keyof CanteenMenuDto
+  >
+): CanteenMenuDto {
+  return {
+    id: row.id,
+    week_id: row.week_id,
+    source_type: row.source_type,
+    parsed_days_json: row.parsed_days_json,
+    created_at: row.created_at,
+  };
+}
+
+export function toShoppingListDto(
+  row: Pick<
+    Database["public"]["Tables"]["shopping_lists"]["Row"],
+    keyof ShoppingListDto
+  >
+): ShoppingListDto {
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    items_json: row.items_json,
+    last_exported_to_keep_at: row.last_exported_to_keep_at,
+    updated_at: row.updated_at,
+  };
+}
