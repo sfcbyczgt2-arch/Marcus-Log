@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
-import { Bike, Dumbbell, FileUp, HeartPulse, QrCode } from "lucide-react";
 import { requireAuthorizedUser } from "@/lib/auth/session";
+import { AI_USAGE_SUMMARY_SELECT } from "@/lib/dto";
+import { DEFAULT_AI_MONTHLY_BUDGET_CAP_EUR } from "@/lib/security/circuit-breaker";
 import { MARCUS_USER_SETTINGS_SEED } from "@/lib/seed/marcus-seed-data";
-import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { getIsoWeekNumber } from "@/lib/utils";
+import { ReviewWorkspace } from "@/components/review/ReviewWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -20,15 +15,70 @@ export const metadata: Metadata = {
 export default async function ReviewPage() {
   const { supabase, user } = await requireAuthorizedUser();
 
-  const { data: settings } = await supabase
-    .from("user_settings")
-    .select("coach_start_context")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const now = new Date();
+  const { week, weekId } = getIsoWeekNumber(now);
+  const sinceIso = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const sinceDate = sinceIso.slice(0, 10);
+  const monthStartIso = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+  ).toISOString();
+
+  const [
+    { data: settings },
+    { data: workouts },
+    { data: metrics },
+    { data: meals },
+    { data: aiUsageRows },
+  ] = await Promise.all([
+    supabase
+      .from("user_settings")
+      .select("coach_start_context")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("synced_workouts")
+      .select("id")
+      .eq("user_id", user.id)
+      .gte("started_at", sinceIso),
+    supabase
+      .from("daily_metrics")
+      .select("date, weight_kg, sleep_hours")
+      .eq("user_id", user.id)
+      .gte("date", sinceDate)
+      .order("date", { ascending: false }),
+    supabase
+      .from("meal_logs")
+      .select("id")
+      .eq("user_id", user.id)
+      .gte("date", sinceDate),
+    supabase
+      .from("ai_usage_logs")
+      .select(AI_USAGE_SUMMARY_SELECT)
+      .eq("user_id", user.id)
+      .gte("created_at", monthStartIso),
+  ]);
 
   const startContext =
     settings?.coach_start_context ??
-    MARCUS_USER_SETTINGS_SEED.coach_start_context;
+    MARCUS_USER_SETTINGS_SEED.coach_start_context ??
+    "";
+
+  const sleepValues = (metrics ?? [])
+    .map((m) => m.sleep_hours)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const avgSleepHours =
+    sleepValues.length > 0
+      ? sleepValues.reduce((a, b) => a + b, 0) / sleepValues.length
+      : null;
+
+  const latestWeightRow = (metrics ?? []).find(
+    (m) => typeof m.weight_kg === "number" && Number.isFinite(m.weight_kg)
+  );
+
+  const monthlyAiCostEur = (aiUsageRows ?? []).reduce(
+    (acc, row) => acc + Number(row.estimated_cost_eur ?? 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -41,111 +91,24 @@ export default async function ReviewPage() {
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Side-by-Side-Arbeitsbereich für Papier-OCR, Daten-Check und
-          verbindlichen 4-Schritte-Gremiumsbeschluss (ab Meilenstein 4).
+          verbindlichen 4-Schritte-Gremiumsbeschluss ({weekId}).
         </p>
       </header>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: Paper OCR & Sunday Data Check */}
-        <div className="space-y-4 lg:col-span-5">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FileUp className="h-4 w-4 text-caution" />
-                  Papier-Scan &amp; QR-Prüfung
-                </CardTitle>
-                <Badge variant="caution">Side-by-Side in M4</Badge>
-              </div>
-              <CardDescription>
-                Foto des ausgefüllten DIN-A4-Blatts hochladen (Kamera oder Drag
-                &amp; Drop). QR-Code ordnet `week_id` und `plan_id` exakt zu;
-                Unleserlichkeiten (`low`/`medium` Confidence) werden links mit
-                Zoom-Ausschnitt markiert.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-background/60 px-6 py-10 text-center">
-                <QrCode className="h-8 w-8 text-muted-foreground" />
-                <p className="mt-3 text-sm font-medium">
-                  Papierplan-Dropzone bereit ab Meilenstein 4
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Privater Bucket `paper-scans` bereits mit per-User-RLS
-                  eingerichtet.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Initialer Start-Kontext (§5.5)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm leading-relaxed text-muted-foreground">
-              {startContext}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right: 3-Coach Council Cards */}
-        <div className="space-y-4 lg:col-span-7">
-          <div className="grid grid-cols-1 gap-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Dumbbell className="h-4 w-4 text-strength" />
-                    Mark Lauren · Biomechanik &amp; Kraft
-                  </CardTitle>
-                  <Badge variant="strength">3s Exzentrik</Badge>
-                </div>
-                <CardDescription>
-                  Direkt, klar, lösungsorientiert: Muskelschutz, Klimmzüge auf
-                  Position 1, Rumpfstabilität, Ausgleich radspezifischer
-                  Verkürzungen und realistische Alltagsdisziplin.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Bike className="h-4 w-4 text-endurance" />
-                    Tadej Pogačar / Pogačar-Schule · Ausdauer
-                  </CardTitle>
-                  <Badge variant="endurance">Polarisierung</Badge>
-                </div>
-                <CardDescription>
-                  Datengetrieben &amp; präzise: Warm-up &lt; 95 W, Z2-Disziplin
-                  (&lt; 122 bpm), gezielter Sweet Spot, Kadenz, Watt/Puls-Effizienz
-                  und Outdoor-/Tacx-Steuerung.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <HeartPulse className="h-4 w-4 text-health" />
-                    Dr. Tobias Weigl · Medizin, Ernährung &amp; Schlaf
-                  </CardTitle>
-                  <Badge variant="health">Veto-Recht</Badge>
-                </div>
-                <CardDescription>
-                  Ruhig, empathisch, evidenzbasiert: Entzündungshemmende Landküche,
-                  Blutzuckerstabilität, Schlafarchitektur (≥ 7,5 Std.) sowie
-                  verbindliches Medizinisches Veto bei Infekt oder ZNS-Überlast.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
-        </div>
-      </div>
+      <ReviewWorkspace
+        weekId={weekId}
+        nextSprintNumber={week}
+        startContext={startContext}
+        weeklyStats={{
+          workoutCount: workouts?.length ?? 0,
+          metricDays: metrics?.length ?? 0,
+          mealEntries: meals?.length ?? 0,
+          avgSleepHours,
+          latestWeightKg: latestWeightRow?.weight_kg ?? null,
+        }}
+        monthlyAiCostEur={monthlyAiCostEur}
+        monthlyAiCapEur={DEFAULT_AI_MONTHLY_BUDGET_CAP_EUR}
+      />
     </div>
   );
 }

@@ -422,3 +422,164 @@ export type WeeklyMealPlanResponse = z.infer<
   typeof weeklyMealPlanResponseSchema
 >;
 
+// ---------------------------------------------------------------------------
+// Milestone 4: Review & Coach (QR-Code, Paper OCR, 3er-Beratergremium)
+// ---------------------------------------------------------------------------
+
+export const qrPayloadSchema = z
+  .object({
+    v: z.literal(1),
+    week_id: z.string().regex(/^\d{4}-W\d{2}$/, "Ungültige week_id im QR-Code."),
+    plan_id: z.string().uuid("Ungültige plan_id im QR-Code."),
+    sprint: z.number().finite().int().min(1).max(999),
+  })
+  .strict();
+export type QrPayload = z.infer<typeof qrPayloadSchema>;
+
+export const ocrFieldSchema = z
+  .object({
+    value: z.string().trim().max(300),
+    confidence: confidenceLevelSchema,
+    uncertainty_note: z.string().trim().max(180).optional(),
+  })
+  .strict();
+export type OcrField = z.infer<typeof ocrFieldSchema>;
+
+export const ocrDayRowSchema = z
+  .object({
+    day_label: z.string().trim().min(1).max(16),
+    rpe: ocrFieldSchema,
+    feedback: ocrFieldSchema,
+  })
+  .strict();
+export type OcrDayRow = z.infer<typeof ocrDayRowSchema>;
+
+export const paperOcrResponseSchema = z
+  .object({
+    detected_qr_text: z.string().trim().max(300).nullable().default(null),
+    days: z.array(ocrDayRowSchema).min(1).max(7),
+    nutrition_kcal_days: ocrFieldSchema,
+    nutrition_protein_days: ocrFieldSchema,
+    nutrition_leftovers: ocrFieldSchema,
+    nutrition_alcohol: ocrFieldSchema,
+    health_symptom_free: ocrFieldSchema,
+    health_sleep_hours: ocrFieldSchema,
+    health_sleep_quality: ocrFieldSchema,
+    health_energy: ocrFieldSchema,
+    health_resting_hr: ocrFieldSchema,
+    discipline_before_20: ocrFieldSchema,
+    performance_note: ocrFieldSchema,
+    strength_ortho_note: ocrFieldSchema,
+  })
+  .strict();
+export type PaperOcrResponse = z.infer<typeof paperOcrResponseSchema>;
+
+export const coachPersonaSchema = z.enum(["lauren", "pogacar", "weigl"]);
+export type CoachPersona = z.infer<typeof coachPersonaSchema>;
+
+export const medicalVetoSchema = z
+  .object({
+    active: z.boolean(),
+    severity: z.enum(["none", "caution", "veto"]),
+    headline: z.string().trim().max(160),
+    reason: z.string().trim().max(500),
+    recommendation: z.string().trim().max(400),
+  })
+  .strict();
+export type MedicalVeto = z.infer<typeof medicalVetoSchema>;
+
+export const coachStatementSchema = z
+  .object({
+    persona: coachPersonaSchema,
+    coach_name: z.string().trim().min(2).max(60),
+    focus_badge: z.string().trim().min(2).max(40),
+    statement: z.string().trim().min(10).max(900),
+    key_recommendation: z.string().trim().min(4).max(260),
+  })
+  .strict();
+export type CoachStatement = z.infer<typeof coachStatementSchema>;
+
+export const councilDiscussionMessageSchema = z
+  .object({
+    persona: coachPersonaSchema,
+    coach_name: z.string().trim().min(2).max(60),
+    message: z.string().trim().min(4).max(500),
+  })
+  .strict();
+export type CouncilDiscussionMessage = z.infer<
+  typeof councilDiscussionMessageSchema
+>;
+
+export const plannedDayOutputSchema = z
+  .object({
+    day_label: z.enum(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]),
+    modality: z.enum(["bike", "strength", "rest", "mobility"]),
+    unit_label: z.string().trim().min(2).max(80),
+    details_compact: z.string().trim().min(4).max(320),
+    stoic_day_mantra: z.string().trim().max(160).default(""),
+  })
+  .strict();
+export type PlannedDayOutput = z.infer<typeof plannedDayOutputSchema>;
+
+export const coachCouncilResponseSchema = z
+  .object({
+    medical_veto: medicalVetoSchema,
+    step1_individual_statements: z.array(coachStatementSchema).length(3),
+    step2_council_discussion: z
+      .array(councilDiscussionMessageSchema)
+      .min(3)
+      .max(8),
+    step3_joint_findings: z.array(z.string().trim().min(4).max(260)).min(3).max(5),
+    step4_weekly_plan: z
+      .object({
+        title: z.string().trim().min(3).max(120),
+        guidelines_line: z.string().trim().min(10).max(320),
+        review_question_bike: z.string().trim().min(5).max(160),
+        review_question_strength: z.string().trim().min(5).max(160),
+        days: z.array(plannedDayOutputSchema).length(7),
+      })
+      .strict(),
+  })
+  .strict();
+export type CoachCouncilResponse = z.infer<typeof coachCouncilResponseSchema>;
+
+export const runCoachCouncilInputSchema = z
+  .object({
+    weekly_notes: z.string().trim().max(3000).default(""),
+    symptom_status: z.enum(["symptom_free", "mild_symptoms", "sick"]).default("symptom_free"),
+    ocr_summary: z.string().trim().max(4000).optional(),
+    referenced_plan_id: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+
+export const activateWeeklyPlanInputSchema = z
+  .object({
+    week_id: z.string().regex(/^\d{4}-W\d{2}$/, "Ungültige week_id."),
+    sprint_number: z.number().finite().int().min(1).max(999),
+    title: z.string().trim().min(3).max(120),
+    guidelines_line: z.string().trim().min(10).max(320),
+    review_question_bike: z.string().trim().min(5).max(160),
+    review_question_strength: z.string().trim().min(5).max(160),
+    medical_veto: medicalVetoSchema,
+    joint_findings: z.array(z.string().trim().min(2).max(260)).min(1).max(6),
+    days: z.array(plannedDayOutputSchema).length(7),
+  })
+  .strict();
+
+export const coachFollowUpInputSchema = z
+  .object({
+    session_id: z.string().uuid().nullable().optional(),
+    question: z.string().trim().min(3, "Bitte eine kurze Frage eingeben.").max(800),
+  })
+  .strict();
+
+export const coachFollowUpResponseSchema = z
+  .object({
+    reply: z.string().trim().min(4).max(1200),
+    lead_persona: coachPersonaSchema,
+    plan_adjustment_hint: z.string().trim().max(260).nullable().default(null),
+  })
+  .strict();
+export type CoachFollowUpResponse = z.infer<typeof coachFollowUpResponseSchema>;
+
+

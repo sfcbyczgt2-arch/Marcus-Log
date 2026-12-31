@@ -147,13 +147,11 @@ export default async function PlanPage() {
           </h1>
         </div>
 
-        <Button
-          variant="secondary"
-          disabled
-          title="PDF-Export folgt in Meilenstein 4"
-        >
-          <Printer className="h-4 w-4" />
-          Wochenplan drucken (DIN A4 · M4)
+        <Button asChild variant="secondary">
+          <Link href="/plan/print">
+            <Printer className="h-4 w-4" />
+            Wochenplan drucken (DIN A4)
+          </Link>
         </Button>
       </header>
 
