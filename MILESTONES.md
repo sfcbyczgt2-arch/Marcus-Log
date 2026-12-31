@@ -48,7 +48,7 @@ Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Defin
 - **UI & Alltag (`Einstellungen`, `Heute`, `Plan`):** Interaktives `IntegrationsPanel` + GPS-Standort-Button, adaptiver `Heute`-Modus (Morning/Afternoon/Evening), Team-Funk-Synthese (gecached), 10s-Quick-Log, 1-Klick-Mahlzeiten-Presets, Live-7-Tage-Rennrad-Radar
 - **4-stufige Negativ-Tests** für SSRF/ICS, Outdoor-Scoring, Apple-Health-Webhook (`401`/`400`/`413`/`409`/`503`) & Intervals/Heute-Grenzen
 
-### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen) *(PR #5)*
+### Meilenstein 3 — `Küche` (Ernährung, sichere Datei-Uploads & Google-Notizen) *(PR #6)*
 - **Gemini Security Gateway (`src/lib/ai/gemini-gateway.ts`):** Fest codierte Gemini-Endpunkte (`gemini-2.5-flash` / `gemini-2.5-pro`), `x-goog-api-key`-Header, Prompt-Injection-Delimiter (`<untrusted_data>` inkl. Tag-Neutralisierung), Per-User Rate Limit, **`checkAiBudgetCircuitBreaker()`** (`503 Service Paused`, Rest-App läuft weiter), strikte Zod-`.strict()`-Validierung und serverseitiges Append-Only-Logging (`ai_usage_logs`).
 - **Upload-Sicherheit (`src/lib/security/upload.ts`):** Serverseitige Magic-Bytes-Prüfung (nur echtes JPEG/PNG/PDF), harte Limits (`<= 5 MB` Foto / `<= 10 MB` PDF), zufällige UUID-Pfade (`<userId>/<category>/<uuid>.<ext>`), Signed-URL-Cap (`<= 60 Sek.`) und **sofortiges Löschen** verarbeiteter Rohdateien im `finally`-Block.
 - **Fachliches Modul (`Küche & Einkauf`):**
@@ -59,17 +59,18 @@ Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Defin
 - **4-stufige Negativ-Tests:** `upload-security.test.ts`, `gemini-gateway.test.ts`, `kitchen-logic.test.ts` & `kitchen-actions-auth.test.ts` (Unauth, `USER_B`, gefälschte Magic Bytes, Unknown-Keys, AI-Budget-Circuit-Breaker `503`).
 - **Dependency-Security:** `npm audit fix` (0 Vulnerabilities inkl. Behebung der neuen `ws`-High-Advisories).
 
+### Meilenstein 4 — 3er-Beratergremium, Papier-OCR & 1-Seiten-DIN-A4-PDF (`Review & Coach`) *(PR #7)*
+- **QR-Brücke & XSS-Sanitizer (`src/lib/coach/qr.ts`, `src/lib/coach/sanitize.ts`):** Strenges `.strict()`-QR-Schema (`v:1`, `week_id`, UUID `plan_id`, `sprint`), serverseitiger PNG-QR-Code (`22×22 mm`), IDOR-Prüfung gegen `user.id`, Neutralisierung von `<script>`, HTML-Tags und `javascript:`/`data:`-Links in KI-Ausgaben.
+- **1-Seiten-DIN-A4-PDF (`src/app/(app)/plan/print/page.tsx`):** Exaktes `SPEC.md` §5.6-Layout (2-spaltiger Kopf + QR, Teil 1: 5-Spalten Mo–So-Tabelle mit RPE-Boxen & Schreibzeilen, Teil 2: 5-Zeilen-Sonntags-Review, 1-Zeilen-Footer) inkl. aktivem Druck-Button auf `/plan`.
+- **Papier-OCR & 3er-Beratergremium (`src/app/(app)/review/actions.ts`, `ReviewWorkspace.tsx`):**
+  - Magic-Bytes-geprüfter Scan-Upload (`JPEG/PNG ≤ 5 MB`) mit sofortigem Löschen des Rohfotos im `finally`-Block.
+  - Side-by-Side-Prüfansicht mit Hervorhebung unsicherer Felder (`low`/`medium` Confidence).
+  - 4-Schritte-Gremium (Mark Lauren, Tadej Pogačar, Dr. Tobias Weigl inkl. deterministischem Medizinischem Veto bei Infekt/Restsymptomen) + Nachfrage-Chat + 1-Klick-Aktivierung in `weekly_plans`/`planned_sessions`.
+- **4-stufige Negativ-Tests:** `coach-qr-and-sanitize.test.ts` & `coach-actions-auth.test.ts` (Unauth, `USER_B`, IDOR auf fremde `plan_id`, gefälschte Magic Bytes, Unknown-Keys, XSS/`javascript:`-Neutralisierung).
+
 ---
 
 ## Kommende Meilensteine (angepasster Projektpfad)
-
-### Meilenstein 4 — 3er-Beratergremium, Papier-OCR & 1-Seiten-DIN-A4-PDF (`Review & Coach`)
-- **Fachlicher Scope:** 1-Seiten-DIN-A4-PDF exakt nach `SPEC.md` §5.6 (inkl. QR-Code), Foto-Upload + Vision-OCR + Side-by-Side-Prüfansicht, 3er-Gremium (Lauren, Pogačar, Dr. Weigl inkl. Veto) & Nachfrage-Chat.
-- **Vorab-Threat-Model:** (1) Manipulierter QR-Code / fremde `plan_id` (IDOR), (2) Prompt-Injection über Handschrift-OCR, (3) XSS / `javascript:`-Links im Coach-Output.
-- **M1.6-Integration:**
-  - Coach- & OCR-Calls laufen ausschließlich über das Gemini Security Gateway inkl. **`checkAiBudgetCircuitBreaker()`**.
-  - Scan-Fotos werden nach bestätigtem Import sofort gelöscht; Verwaiste fängt der tägliche **M1.6-Hygiene-Cron** (`> 24 Std.`) auf.
-- **4-stufige Negativ-Test-DoD:** Fremde `plan_id`/Unauth (`403/401`/`0` Zeilen), manipulierter QR-JSON/OCR-Output (abgelehnt), `javascript:`-URLs / `<script>` im Coach-Output (neutralisiert), AI-Budget-Circuit-Breaker (`503 Service Paused`).
 
 ### Meilenstein 5 — Nordstern-Trends, Produktions-Abnahme & Runbook
 - **Fachlicher Scope:** Tab `Trends` (gleitende Apple-Health-Charts) & Journal-Archiv, finale End-to-End Smoke-Tests (Desktop & Mobile), `SETUP.md` (inkl. Key-Rotation-Runbook, Webhook-Rotation, Backup/Restore-Test & `PRODUCTION_URL`-Anbindung für den wöchentlichen Live-Smoke-Test).

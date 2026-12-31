@@ -262,3 +262,13 @@ export function toShoppingListDto(
     updated_at: row.updated_at,
   };
 }
+
+export const WEEKLY_PLAN_PRINT_SELECT =
+  "id, sprint_number, week_id, title, guidelines_line, status, medical_veto_json, joint_findings_json, review_questions_json" as const;
+
+export const COACH_SESSION_SELECT =
+  "id, weekly_plan_id, step1_statements_json, step2_discussion_json, follow_up_messages_json, updated_at" as const;
+
+export const PLANNED_SESSION_PRINT_SELECT =
+  "date, day_label, modality, unit_label, details_compact, stoic_day_mantra" as const;
+
