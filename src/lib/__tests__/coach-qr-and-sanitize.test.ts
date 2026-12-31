@@ -71,6 +71,10 @@ describe("Coach QR bridge & XSS sanitizer (M4)", () => {
       )
     ).toBe("Fokus auf Schlaf  und Link [blockiert]:evil() [blockiert]:text/html,boom");
 
+    expect(sanitizeCoachText("A<script>alert(1)</script >B")).toBe("AB");
+    expect(sanitizeCoachText("A<scr<script>ipt>alert(1)</script>B")).not.toContain("<script");
+    expect(sanitizeCoachText("A<scr<script>ipt>alert(1)</script>B")).not.toContain("<");
+
     const sampleCouncil = coachCouncilResponseSchema.parse({
       medical_veto: {
         active: true,

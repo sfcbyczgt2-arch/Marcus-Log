@@ -5,13 +5,68 @@ import type {
 } from "@/lib/validation/schemas";
 
 /**
- * Neutralizes HTML tags, script blocks, and dangerous URL schemes in AI-generated text
- * (MILESTONES.md M4: XSS / `javascript:` defense in coach output).
+ * Strips `<script>...</script>` blocks and HTML tags using a deterministic state machine
+ * (no fragile HTML-filtering regexes), removes any remaining angle brackets, and
+ * neutralizes dangerous URL schemes (`javascript:`, `vbscript:`, `data:`).
  */
+function stripHtmlTagsDeterministic(input: string): string {
+  const lower = input.toLowerCase();
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < input.length) {
+    if (input[i] === "<") {
+      // Drop <script ...> ... </script ...> content entirely (even with whitespace in closing tag)
+      if (lower.startsWith("<script", i)) {
+        const nextChar = lower[i + 7] ?? "";
+        if (nextChar === ">" || nextChar === " " || nextChar === "\t" || nextChar === "\n" || nextChar === "/") {
+          const openEnd = input.indexOf(">", i + 7);
+          if (openEnd === -1) {
+            break;
+          }
+          const closeIdx = lower.indexOf("</script", openEnd + 1);
+          if (closeIdx === -1) {
+            break;
+          }
+          // Skip past closing '>' of </script ...>
+          const closeEnd = input.indexOf(">", closeIdx + 8);
+          i = closeEnd === -1 ? input.length : closeEnd + 1;
+          continue;
+        }
+      }
+
+      // Skip generic <...> tag
+      const tagEnd = input.indexOf(">", i + 1);
+      if (tagEnd === -1) {
+        // Unclosed '<': skip only the '<' itself to avoid leaving raw tag opener
+        i += 1;
+        continue;
+      }
+      i = tagEnd + 1;
+      continue;
+    }
+
+    if (input[i] !== ">") {
+      out.push(input[i]);
+    }
+    i += 1;
+  }
+
+  return out.join("");
+}
+
 export function sanitizeCoachText(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/<\/?[a-z][^>]*>/gi, "")
+  // Run deterministic strip until fixed point to neutralize nested constructions like `<scr<script>ipt>`
+  let current = raw;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = stripHtmlTagsDeterministic(current);
+    if (next === current) break;
+    current = next;
+  }
+
+  return current
+    .replaceAll("<", "")
+    .replaceAll(">", "")
     .replace(/\b(?:javascript|vbscript|data)\s*:/gi, "[blockiert]:")
     .trim();
 }
