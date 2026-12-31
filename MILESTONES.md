@@ -68,12 +68,11 @@ Für **jede neue Vertrauensgrenze** ab M2 gilt verbindlich die **4-stufige Defin
   - 4-Schritte-Gremium (Mark Lauren, Tadej Pogačar, Dr. Tobias Weigl inkl. deterministischem Medizinischem Veto bei Infekt/Restsymptomen) + Nachfrage-Chat + 1-Klick-Aktivierung in `weekly_plans`/`planned_sessions`.
 - **4-stufige Negativ-Tests:** `coach-qr-and-sanitize.test.ts` & `coach-actions-auth.test.ts` (Unauth, `USER_B`, IDOR auf fremde `plan_id`, gefälschte Magic Bytes, Unknown-Keys, XSS/`javascript:`-Neutralisierung).
 
+### Meilenstein 5 — Nordstern-Trends, Produktions-Abnahme & Runbook *(PR #8)*
+- **Trends & Journal-Archiv (`src/app/(app)/trends/page.tsx`, `TrendsDashboard.tsx`, `TrendLineChart.tsx`):** Reine SVG-Verlaufsdiagramme ohne neue npm-Abhängigkeiten (`4W` / `12W` / `6M` / `Gesamt`), gleitende Durchschnitte für Gewicht, FFM-Schutzlinie, KFA, Schlafdauer, Ruhepuls und wöchentliche TSS sowie chronologisches Journal-Archiv aller `weekly_plans` (inkl. Veto-Badge).
+- **Statistik-Logik (`src/lib/trends/metrics.ts`):** Trailing Moving Average, Range-Filter, wöchentliche TSS- & Watt/Puls-Effizienz-Aggregation inkl. Unit-Tests (`trends-metrics.test.ts`).
+- **Betriebs- & Sicherheits-Runbook (`SETUP.md`):** Vollständige Checkliste für Vercel-Env-Vars, Supabase RLS/Auth/Storage, Branch Protection, Key-Rotation, Backup/Restore-Test, `PRODUCTION_URL`-Smoke-Test und finale E2E-Abnahme.
+
 ---
 
-## Kommende Meilensteine (angepasster Projektpfad)
-
-### Meilenstein 5 — Nordstern-Trends, Produktions-Abnahme & Runbook
-- **Fachlicher Scope:** Tab `Trends` (gleitende Apple-Health-Charts) & Journal-Archiv, finale End-to-End Smoke-Tests (Desktop & Mobile), `SETUP.md` (inkl. Key-Rotation-Runbook, Webhook-Rotation, Backup/Restore-Test & `PRODUCTION_URL`-Anbindung für den wöchentlichen Live-Smoke-Test).
-- **Vorab-Threat-Model:** (1) RLS-Bypass über Postgres-Views/RPCs, (2) Drift zwischen Dev/Prod-Env-Vars & Security-Einstellungen, (3) fehlerhafte Dependency-Upgrades.
-- **M1.6-Integration:** Validierung der aktiven **Renovate Auto-Merge-** & **wöchentlichen Live-Smoke-Test-**Workflows gegen die reale Vercel-Produktions-URL sowie GitHub Branch Protection.
-- **4-stufige Negativ-Test-DoD:** E2E Smoke-Tests (Desktop & Mobile), RLS-Prüfung aller Views (`WITH (security_invoker = true)`) & RPCs, Live-Smoke-Test gegen Prod (`PRODUCTION_URL`) grün.
+Alle geplanten Meilensteine (**M1, M1.5, M1.6, M2, M3, M4, M5**) sind abgeschlossen.
